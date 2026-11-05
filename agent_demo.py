@@ -3,6 +3,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langfuse import get_client, observe
 
+from schemas.incident import IncidentState
+
 
 @observe()
 def triage(alert):
@@ -19,10 +21,23 @@ def investigate(alert):
 
 
 @observe(name="soc-alert-investigation")
-def process_alert(alert):
+def process_alert(state: IncidentState) -> IncidentState:
+    alert = state["alert"]
+    priority = triage(alert)
+    finding = investigate(alert)
+
     return {
-        "priority": triage(alert),
-        "finding": investigate(alert),
+        **state,
+        "context": {
+            **state["context"],
+            "triage_priority": priority,
+            "investigation_finding": finding,
+        },
+        "evidence": [
+            *state["evidence"],
+            f"Failed logins reported: {alert['failed_logins']}",
+            f"Successful login reported: {alert['successful_login']}",
+        ],
     }
 
 
@@ -32,17 +47,28 @@ def main():
 
     langfuse = get_client()
 
-    alert = {
-        "user": "admin",
-        "failed_logins": 2,
-        "successful_login": True,
+    state: IncidentState = {
+        "alert": {
+            "user": "admin",
+            "failed_logins": 2,
+            "successful_login": True,
+        },
+        "context": {},
+        "hypotheses": [],
+        "evidence": [],
+        "risk": "unknown",
+        "proposed_actions": [],
+        "approvals": [],
+        "audit_ids": [],
     }
 
     try:
-        print("Received alert:", alert)
-        result = process_alert(alert)
-        print("Priority:", result["priority"])
-        print("Finding:", result["finding"])
+        print("Received alert:", state["alert"])
+        state = process_alert(state)
+        print("Priority:", state["context"]["triage_priority"])
+        print("Finding:", state["context"]["investigation_finding"])
+        print("Evidence:", state["evidence"])
+        print("Risk:", state["risk"])
     finally:
         langfuse.flush()
 
