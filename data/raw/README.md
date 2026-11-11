@@ -12,13 +12,10 @@ Raw datasets are stored locally in `data/raw/` and excluded from Git. Only inges
 | CISA KEV | [kev-data](https://github.com/cisagov/kev-data) | Known exploited vulnerabilities (CVEs) | CC0 1.0 | 2026-10-28 |
 | MITRE CWE 4.20 | [CWE Archive](https://cwe.mitre.org/data/archive.html) | Common software and hardware weaknesses | MITRE CWE Terms of Use | 2026-10-28 |
 | SigmaHQ | [sigma](https://github.com/SigmaHQ/sigma) | SIEM detection rules | Detection Rule License (DRL) 1.1 |
-| EVTX-ATTACK-SAMPLES | [Repository](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) | Windows event logs for detection testing | GPL-3.0 | Pending |
-| URLhaus | [URLhaus API](https://urlhaus.abuse.ch/api/) | Malicious URLs and malware distribution infrastructure | Check current abuse.ch terms | Pending |
-| NVD CVE | [NVD API 2.0](https://nvd.nist.gov/developers/vulnerabilities) | CVE descriptions, CVSS scores, CWE links (2023-2025, selected fields only) | NIST NVD API Terms of Use (public service, attribution requested) | 2026-11-5 |
+| EVTX-ATTACK-SAMPLES | [Repository](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) | Windows event logs for detection testing | GPL-3.0 | 2026-11-04 |
+| URLhaus | [URLhaus API](https://urlhaus.abuse.ch/api/) | Malicious URLs and malware distribution infrastructure | Check current abuse.ch terms | 2026-11-04 |
+| NVD CVE | [NVD API 2.0](https://nvd.nist.gov/developers/vulnerabilities) | CVE descriptions, CVSS scores, CWE links (2023-2025, selected fields only) | NIST NVD API Terms of Use (public service, attribution requested) | 2026-11-06 |
 
-## Not Yet Downloaded
-
-- NVD CVE data: planned for Week 3. API access is free; an API key is optional but recommended for higher request limits.
 
 ## Download Instructions
 
