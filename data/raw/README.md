@@ -14,7 +14,7 @@ Raw datasets are stored locally in `data/raw/` and excluded from Git. Only inges
 | SigmaHQ | [sigma](https://github.com/SigmaHQ/sigma) | SIEM detection rules | Detection Rule License (DRL) 1.1 |
 | EVTX-ATTACK-SAMPLES | [Repository](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) | Windows event logs for detection testing | GPL-3.0 | Pending |
 | URLhaus | [URLhaus API](https://urlhaus.abuse.ch/api/) | Malicious URLs and malware distribution infrastructure | Check current abuse.ch terms | Pending |
-| NVD CVE | [NVD API](https://nvd.nist.gov/developers/vulnerabilities) | CVE descriptions, severity, affected products and references | NVD data terms | Planned |
+| NVD CVE | [NVD API 2.0](https://nvd.nist.gov/developers/vulnerabilities) | CVE descriptions, CVSS scores, CWE links (2023-2025, selected fields only) | NIST NVD API Terms of Use (public service, attribution requested) | 2026-11-5 |
 
 ## Not Yet Downloaded
 
