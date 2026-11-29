@@ -89,6 +89,8 @@ def pick_attack(rows, tmap):
             continue
         if r["group"].split("/")[-1] in EXCLUDE_FILES:
             continue
+        if any(w in r["raw_log"].lower() for w in GIVEAWAYS):     # guide s6: no scenario-revealing names
+            continue
         by_tactic[t["tactics"][0]][r["mitre_technique"]].append(r)
     rng = random.Random(SEED)
     for tech in by_tactic.values():
