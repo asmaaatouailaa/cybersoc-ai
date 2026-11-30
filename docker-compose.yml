@@ -1,0 +1,19 @@
+services:
+  backend:
+    build: ./app/backend
+    ports: ["8000:8000"]
+    env_file: .env
+  frontend:
+    build: ./app/frontend
+    ports: ["5173:5173"]
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on: [backend]
+  neo4j:
+    image: neo4j:5
+    ports: ["7474:7474", "7687:7687"]
+    environment:
+      - NEO4J_AUTH=${NEO4J_USER}/${NEO4J_PASSWORD}
+    volumes: [neo4j_data:/data]
+volumes:
+  neo4j_data:
