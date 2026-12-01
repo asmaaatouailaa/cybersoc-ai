@@ -11,5 +11,36 @@ ALERTS = [
 KG = {"A-001": {"nodes": [{"id": "A-001", "label": "Alert"}, {"id": "T1059.001", "label": "Technique"},
                            {"id": "WS-014", "label": "Host"}],
                 "edges": [{"from": "A-001", "to": "T1059.001"}, {"from": "A-001", "to": "WS-014"}]}}
-ACTIONS = [{"action_id": "ACT-1", "type": "isolate_host", "target": "WS-014", "params": {},
-            "justification": "PowerShell encodé vers IP externe", "risk_level": "high", "status": "proposed"}]
+ACTIONS = [
+    {"action_id": "ACT-1", "type": "isolate_host", "target": "WS-014", "params": {},
+     "justification": "PowerShell encodé vers IP externe", "risk_level": "high", "status": "proposed"},
+    {"action_id": "ACT-2", "type": "block_ip", "target": "185.220.101.5", "params": {"duration_min": 60},
+     "justification": "IP de destination suspecte", "risk_level": "medium", "status": "proposed"},
+    {"action_id": "ACT-3", "type": "isolate_host", "target": "DC-01", "params": {},
+     "justification": "Cible protégée : doit être refusée", "risk_level": "high", "status": "proposed"},
+]
+INVESTIGATIONS = {
+    "A-001": {
+        "alert_id": "A-001",
+        "verdict": "vrai positif",
+        "risk_score": 87,
+        "explanation": "PowerShell lancé avec une commande encodée (-enc) depuis WS-014, "
+                       "puis connexion vers 185.220.101.5. Comportement cohérent avec la "
+                       "technique T1059.001 (PowerShell).",
+        "sources": [
+            {"id": "T1059.001", "type": "mitre_attack", "score": 0.92, "trust": "trusted"},
+            {"id": "r-123", "type": "sigma", "score": 0.88, "trust": "trusted"},
+            {"id": "abusech:185.220.101.5", "type": "threat_intel", "score": 0.71, "trust": "untrusted"},
+        ],
+    },
+    "A-002": {
+        "alert_id": "A-002",
+        "verdict": "faux positif probable",
+        "risk_score": 28,
+        "explanation": "psexec exécuté par le compte de sauvegarde entre deux serveurs internes, "
+                       "pendant la fenêtre de maintenance habituelle.",
+        "sources": [
+            {"id": "r-045", "type": "sigma", "score": 0.64, "trust": "trusted"},
+        ],
+    },
+}
