@@ -4,15 +4,16 @@ Input : data/raw/benign/*.evtx            (your Sysmon captures, never committed
 Output: data/raw/benign/clean/*.evtx      (damaged tail removed, for Chainsaw)
         data/interim/alerts_benign_candidates.jsonl
 """
-import json, re, hashlib
+import argparse, json, re, hashlib
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 from evtx import PyEvtxParser
 
-RAW = Path("data/raw/benign")
+RAW = Path("data/raw/benign")          # overridden by --dir
 CLEAN = RAW / "clean"
 OUT = Path("data/interim/alerts_benign_candidates.jsonl")
+VERDICT, PREFIX, IDP = "benign", "benign", "B"
 NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
 # keep identical to build_alerts.py so both classes look the same
 DROP = {"RuleName", "UtcTime", "ProcessGuid", "ParentProcessGuid",
@@ -82,6 +83,11 @@ class Anonymizer:
             s = re.sub(re.escape(u), n, s, flags=re.I)
         s = re.sub(r"S-1-5-21-\d+-\d+-\d+", "S-1-5-21-1000000001-1000000002-1000000003", s)
         s = re.sub(r"\b(?:192\.168|10|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b", self._ip, s)
+        for h in self.hosts:                                         # the domain part of host.domain.local
+            if "." in h:
+                s = re.sub(re.escape(h.split(".", 1)[1]), "corp.local", s, flags=re.I)
+        s = re.sub(r"SOCTest\d*", "task01", s)                      # names that only exist in your test scripts
+        s = re.sub(r"soc_admin|soc_?test", "workdir", s, flags=re.I)
         s = re.sub(r"\bfe80:[0-9a-fA-F:]+", "fe80:0:0:0:0:0:0:1", s)
         return s
 
@@ -116,6 +122,16 @@ def split_of(group):
 
 
 def main():
+    global RAW, CLEAN, OUT, VERDICT, PREFIX, IDP
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default="data/raw/benign")
+    ap.add_argument("--out", default="data/interim/alerts_benign_candidates.jsonl")
+    ap.add_argument("--verdict", default="benign")
+    ap.add_argument("--prefix", default="benign")
+    ap.add_argument("--idp", default="B")
+    a = ap.parse_args()
+    RAW, OUT, VERDICT, PREFIX, IDP = Path(a.dir), Path(a.out), a.verdict, a.prefix, a.idp
+    CLEAN = RAW / "clean"
     CLEAN.mkdir(parents=True, exist_ok=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     files = sorted(p for p in RAW.glob("*.evtx"))
@@ -140,19 +156,19 @@ def main():
         seen.add(sig)
         f = e["fields"]
         raw = anon(render(e))
-        group = f"benign/{exe}"
+        group = f"{PREFIX}/{exe}"
         rows.append({
             "source": "sysmon", "raw_log": raw,
             "host": anon(e["computer"]),
             "user": anon(f["User"]) if f.get("User") else None,
             "ip": anon(f["SourceIp"]) if f.get("SourceIp") and f["SourceIp"] != "-" else
                   (anon(f["DestinationIp"]) if f.get("DestinationIp") else None),
-            "timestamp": e["time"], "verdict": "benign", "mitre_technique": None,
+            "timestamp": e["time"], "verdict": VERDICT, "mitre_technique": None,
             "severity": None, "recommended_action": None, "group": group,
-            "split": split_of(group), "label_source": "own_capture",
+            "split": split_of(group), "label_source": "own_capture:" + PREFIX,
             "event_filter": "dedup by (event id, process, target)", "needs_review": True})
     for i, r in enumerate(rows, 1):
-        r["id"] = f"B{i:05d}"
+        r["id"] = f"{IDP}{i:05d}"
     with open(OUT, "w", encoding="utf-8") as out:
         for r in rows:
             out.write(json.dumps(r) + "\n")
