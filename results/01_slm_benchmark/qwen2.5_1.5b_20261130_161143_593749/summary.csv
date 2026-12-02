@@ -1,0 +1,4 @@
+run,accuracy,precision,recall,f1,invalid_rate,severity_acc,technique_exact_acc,technique_parent_acc,action_acc,hallucinated_id_rate,ttft_s,tokens_per_s,memory_mb
+1,1.0,1.0,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,7.031902899994748,16.420247866698638,1118.8
+mean,1.0,1.0,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,7.031902899994748,16.420247866698638,1118.8
+median,1.0,1.0,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,7.031902899994748,16.420247866698638,1118.8
