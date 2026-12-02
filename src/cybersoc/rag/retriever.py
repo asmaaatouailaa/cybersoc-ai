@@ -1,0 +1,202 @@
+"""Hybrid retriever (Contract 2).
+
+    from cybersoc.rag.retriever import Retriever
+    r = Retriever()
+    r.retrieve("credential dumping from LSASS", mode="hybrid", k=5)
+    -> {"context": str, "sources": [{"id","type","score"}], "latency_ms": float}
+
+Modes: none | vector | graph | hybrid
+  none   : no context (baseline without memory)
+  vector : cosine search in the BGE index (ATT&CK, CWE, Sigma)
+  graph  : vector search finds the seed techniques, then Neo4j expands them
+           (parent, detection rules, mitigations, groups, software)
+  hybrid : vector hits + graph facts fused with Reciprocal Rank Fusion
+
+Neo4j settings come from .env: NEO4J_URI, NEO4J_USER (or NEO4J_USERNAME), NEO4J_PASSWORD.
+Graph mode needs Neo4j running; if it is not reachable, graph/hybrid fall back to vector
+and say so in "warning".
+Check the graph on your machine:  python src/cybersoc/rag/retriever.py --check
+"""
+import argparse, json, os, re, time
+from pathlib import Path
+import numpy as np
+
+INDEX = Path("data/processed/vector")
+MODEL = "BAAI/bge-small-en-v1.5"
+QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+MODES = ("none", "vector", "graph", "hybrid")
+SEED_TECHNIQUES = 3          # how many techniques the graph expands
+PER_KIND = {"Rule": 4, "Mitigation": 3, "Group": 4, "Software": 4, "Parent": 2}
+RRF_K = 60
+CTX_CHARS = 450              # max characters per context item
+
+# One query per kind. Property names are the real ones in the graph (checked with --check):
+# Technique/Mitigation/Group/Software use attack_id + name; Rule uses rule_id + title.
+# Direction is ignored on purpose.
+_T = "(t:Technique {attack_id: $id})"
+_ROW = ("RETURN coalesce(x.attack_id, x.rule_id) AS ident, "
+        "coalesce(x.name, x.title) AS name, "
+        "left(coalesce(x.description, ''), 300) AS descr ORDER BY name LIMIT $lim")
+GRAPH_QUERIES = {
+    "Parent":     f"MATCH {_T} MATCH (t)-[:SUBTECHNIQUE_OF]-(x:Technique) {_ROW}",
+    "Rule":       f"MATCH {_T} MATCH (t)-[:DETECTS]-(x:Rule) {_ROW}",
+    "Mitigation": f"MATCH {_T} MATCH (t)-[:MITIGATES]-(x:Mitigation) {_ROW}",
+    "Group":      f"MATCH {_T} MATCH (t)-[:USES]-(x:Group) {_ROW}",
+    "Software":   f"MATCH {_T} MATCH (t)-[:USES]-(x:Software) {_ROW}",
+}
+TYPE_NAME = {"Parent": "technique", "Rule": "sigma_rule", "Mitigation": "mitigation",
+             "Group": "group", "Software": "software"}
+
+
+def _load_env():
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except Exception:
+        pass
+
+
+class Retriever:
+    def __init__(self, index_dir=INDEX, embedder=None, driver=None):
+        index_dir = Path(index_dir)
+        self.chunks = [json.loads(l) for l in open(index_dir / "chunks.jsonl", encoding="utf-8")]
+        self.vectors = np.load(index_dir / "vectors.npy")
+        assert len(self.chunks) == len(self.vectors), "index files do not match, rebuild the index"
+        self.by_id = {c["id"]: c for c in self.chunks}
+        self._embedder = embedder        # callable: list[str] -> np.ndarray (normalised)
+        self._driver = driver
+        self._graph_ok = None
+
+    # ---------- vector ----------
+    def _embed(self, text):
+        if self._embedder is None:
+            from sentence_transformers import SentenceTransformer
+            m = SentenceTransformer(MODEL)
+            self._embedder = lambda texts: m.encode(texts, normalize_embeddings=True).astype("float32")
+        return self._embedder([text])[0]
+
+    def vector_search(self, query, k=5):
+        scores = self.vectors @ self._embed(QUERY_PREFIX + query)
+        top = np.argsort(-scores)[:k]
+        return [{"id": self.chunks[i]["id"], "type": self.chunks[i]["type"],
+                 "score": float(scores[i]), "text": self.chunks[i]["text"]} for i in top]
+
+    # ---------- graph ----------
+    def _get_driver(self):
+        if self._driver is not None:
+            return self._driver
+        _load_env()
+        from neo4j import GraphDatabase
+        uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+        user = os.getenv("NEO4J_USER") or os.getenv("NEO4J_USERNAME", "neo4j")
+        self._driver = GraphDatabase.driver(uri, auth=(user, os.getenv("NEO4J_PASSWORD", "")))
+        return self._driver
+
+    def _seed_techniques(self, hits):
+        seeds, seen = [], set()
+        for h in hits:
+            if h["type"] == "technique":
+                cand = [h["id"]]
+            elif h["type"] == "sigma_rule":
+                cand = self.by_id.get(h["id"], {}).get("meta", {}).get("techniques", [])
+            else:
+                cand = []
+            for t in cand:
+                if t not in seen:
+                    seen.add(t); seeds.append(t)
+            if len(seeds) >= SEED_TECHNIQUES:
+                break
+        return seeds[:SEED_TECHNIQUES]
+
+    def graph_expand(self, hits):
+        """Returns a ranked list of graph facts, each {id,type,score,text}."""
+        out, seen = [], set()
+        seeds = self._seed_techniques(hits)
+        with self._get_driver().session() as s:
+            for rank, tid in enumerate(seeds):
+                tname = self.by_id.get(tid, {}).get("meta", {}).get("name", "")
+                for kind, q in GRAPH_QUERIES.items():
+                    for row in s.run(q, id=tid, lim=PER_KIND[kind]):
+                        ident = row["ident"]
+                        if not ident or (kind, ident) in seen or ident == tid:
+                            continue
+                        seen.add((kind, ident))
+                        text = f"{kind} linked to {tid} {tname}: {row['name'] or ident}. {row['descr'] or ''}".strip()
+                        out.append({"id": str(ident), "type": TYPE_NAME[kind],
+                                    "score": 1.0 / (1 + rank), "text": text})
+        return out
+
+    # ---------- main entry ----------
+    def retrieve(self, query, mode="hybrid", k=5):
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}")
+        t0 = time.perf_counter()
+        warning, items = None, []
+        if mode != "none":
+            vec = self.vector_search(query, k=max(k, 10))
+            if mode == "vector":
+                items = vec[:k]
+            else:
+                try:
+                    graph = self.graph_expand(vec)
+                    if mode == "graph":
+                        seed = [h for h in vec if h["type"] == "technique"][:1]   # keep the anchor technique
+                        items = (seed + graph)[:k]
+                    else:
+                        items = self._rrf(vec, graph)[:k]
+                except Exception as e:           # Neo4j down, wrong password, schema...
+                    warning = f"graph unavailable ({type(e).__name__}); used vector only"
+                    items = vec[:k]
+        ctx = "\n".join(f"[{i+1}] ({it['type']} {it['id']}) {it['text'][:CTX_CHARS]}"
+                        for i, it in enumerate(items))
+        res = {"context": ctx,
+               "sources": [{"id": it["id"], "type": it["type"], "score": round(it["score"], 4)}
+                           for it in items],
+               "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+        if warning:
+            res["warning"] = warning
+        return res
+
+    @staticmethod
+    def _rrf(a, b):
+        fused, keep = {}, {}
+        for lst in (a, b):
+            for rank, it in enumerate(lst):
+                key = (it["type"], it["id"])
+                fused[key] = fused.get(key, 0.0) + 1.0 / (RRF_K + rank + 1)
+                keep.setdefault(key, it)
+        order = sorted(fused, key=lambda x: -fused[x])
+        return [dict(keep[x], score=fused[x]) for x in order]
+
+
+def check_graph():
+    """Prints what the graph really contains, so the queries can be verified."""
+    r = Retriever.__new__(Retriever)
+    r._driver = None
+    drv = Retriever._get_driver(r)
+    with drv.session() as s:
+        for label in ("Technique", "Rule", "Mitigation", "Group", "Software"):
+            row = s.run(f"MATCH (n:{label}) RETURN keys(n) AS k LIMIT 1").single()
+            print(f"{label:11} properties:", row["k"] if row else "NO NODES")
+        for tid in ("T1003.001", "T1059.001"):
+            print(tid)
+            for kind, q in GRAPH_QUERIES.items():
+                n = len(list(s.run(q, id=tid, lim=50)))
+                print(f"   {kind:11} {n} rows")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="inspect the Neo4j graph")
+    ap.add_argument("--query")
+    ap.add_argument("--mode", default="hybrid", choices=MODES)
+    ap.add_argument("--k", type=int, default=5)
+    a = ap.parse_args()
+    if a.check:
+        check_graph()
+    elif a.query:
+        res = Retriever().retrieve(a.query, a.mode, a.k)
+        print(json.dumps({k: v for k, v in res.items() if k != "context"}, indent=1))
+        print(res["context"])
+    else:
+        ap.print_help()
