@@ -4,10 +4,11 @@ import type { User } from "./api";
 import Login from "./Login";
 import Incidents from "./Incidents";
 import Investigation from "./Investigation";
+import KGExplorer from "./KGExplorer";
 import Approvals from "./Approvals";
 import Audit from "./Audit";
 
-type Tab = "incidents" | "investigation" | "approbations" | "audit";
+type Tab = "incidents" | "investigation" | "kg" | "approbations" | "audit";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -56,12 +57,14 @@ export default function App() {
         <button style={tabStyle("incidents")} onClick={() => setTab("incidents")}>Incidents</button>
         <button style={tabStyle("investigation")} disabled={!alertId}
                 onClick={() => setTab("investigation")}>Investigation</button>
+        <button style={tabStyle("kg")} onClick={() => setTab("kg")}>Graphe</button>
         <button style={tabStyle("approbations")} onClick={() => setTab("approbations")}>Approbations</button>
         <button style={tabStyle("audit")} onClick={() => setTab("audit")}>Audit</button>
       </nav>
 
       {tab === "incidents" && <Incidents onOpen={openAlert} />}
       {tab === "investigation" && alertId && <Investigation key={alertId} alertId={alertId} />}
+      {tab === "kg" && <KGExplorer />}
       {tab === "approbations" && <Approvals user={user} />}
       {tab === "audit" && <Audit />}
     </div>
