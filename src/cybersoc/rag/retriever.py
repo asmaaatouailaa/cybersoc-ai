@@ -44,8 +44,32 @@ GRAPH_QUERIES = {
     "Group":      f"MATCH {_T} MATCH (t)-[:USES]-(x:Group) {_ROW}",
     "Software":   f"MATCH {_T} MATCH (t)-[:USES]-(x:Software) {_ROW}",
 }
+# If the question names the kind of answer it wants, those graph results go first.
+INTENT = [("Mitigation", re.compile(r"\bmitigat\w*", re.I)),
+          ("Group", re.compile(r"\b(groups?|threat actors?|apt\d*)\b", re.I)),
+          ("Software", re.compile(r"\b(malware|tools|software)\b", re.I)),
+          ("Rule", re.compile(r"\b(sigma|detection rules?)\b", re.I))]
+FOCUS_LIMIT = 10
+
+
+def detect_intent(query):
+    for kind, rx in INTENT:
+        if rx.search(query):
+            return kind
+    return None
+
+
 TYPE_NAME = {"Parent": "technique", "Rule": "sigma_rule", "Mitigation": "mitigation",
              "Group": "group", "Software": "software"}
+
+
+def _dedup(items):
+    seen, out = set(), []
+    for it in items:
+        key = (it["type"], it["id"])
+        if key not in seen:
+            seen.add(key); out.append(it)
+    return out
 
 
 def _load_env():
@@ -94,6 +118,8 @@ class Retriever:
 
     def _seed_techniques(self, hits):
         seeds, seen = [], set()
+        if hits and hits[0]["type"] == "weakness":      # a CWE question: nothing to expand in ATT&CK
+            return []
         for h in hits:
             if h["type"] == "technique":
                 cand = [h["id"]]
@@ -108,7 +134,7 @@ class Retriever:
                 break
         return seeds[:SEED_TECHNIQUES]
 
-    def graph_expand(self, hits):
+    def graph_expand(self, hits, focus=None):
         """Returns a ranked list of graph facts, each {id,type,score,text}."""
         out, seen = [], set()
         seeds = self._seed_techniques(hits)
@@ -116,7 +142,8 @@ class Retriever:
             for rank, tid in enumerate(seeds):
                 tname = self.by_id.get(tid, {}).get("meta", {}).get("name", "")
                 for kind, q in GRAPH_QUERIES.items():
-                    for row in s.run(q, id=tid, lim=PER_KIND[kind]):
+                    lim = FOCUS_LIMIT if kind == focus else PER_KIND[kind]
+                    for row in s.run(q, id=tid, lim=lim):
                         ident = row["ident"]
                         if not ident or (kind, ident) in seen or ident == tid:
                             continue
@@ -124,6 +151,8 @@ class Retriever:
                         text = f"{kind} linked to {tid} {tname}: {row['name'] or ident}. {row['descr'] or ''}".strip()
                         out.append({"id": str(ident), "type": TYPE_NAME[kind],
                                     "score": 1.0 / (1 + rank), "text": text})
+        if focus:       # stable: answers of the asked kind first, the rest keeps its order
+            out.sort(key=lambda it: it["type"] != TYPE_NAME[focus])
         return out
 
     # ---------- main entry ----------
@@ -138,12 +167,17 @@ class Retriever:
                 items = vec[:k]
             else:
                 try:
-                    graph = self.graph_expand(vec)
+                    focus = detect_intent(query)
+                    graph = self.graph_expand(vec, focus)
+                    lead = [g for g in graph if focus and g["type"] == TYPE_NAME[focus]][:max(1, k // 2 + 1)]
                     if mode == "graph":
-                        seed = [h for h in vec if h["type"] == "technique"][:1]   # keep the anchor technique
-                        items = (seed + graph)[:k]
+                        if not graph:                      # nothing to expand (e.g. a CWE question)
+                            items = vec[:k]
+                        else:
+                            seed = [h for h in vec if h["type"] == "technique"][:1]   # anchor technique
+                            items = _dedup(lead + seed + graph)[:k]
                     else:
-                        items = self._rrf(vec, graph)[:k]
+                        items = _dedup(lead + self._rrf(vec, graph))[:k]
                 except Exception as e:           # Neo4j down, wrong password, schema...
                     warning = f"graph unavailable ({type(e).__name__}); used vector only"
                     items = vec[:k]

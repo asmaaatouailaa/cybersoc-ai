@@ -47,6 +47,12 @@ assert "G0016" in ids and "M1043" in ids, gr
 hy = r.retrieve(q, "hybrid", 8); ids = [s["id"] for s in hy["sources"]]
 assert "G0016" in ids and "T1003.001" in ids and len(ids) == len(set(ids)), hy
 for res in (none, vec, gr, hy): assert set(res) >= {"context", "sources", "latency_ms"}
+asked = r.retrieve("Which threat groups use LSASS memory credential dumping?", "hybrid", 3)
+assert asked["sources"][0]["type"] == "group", asked        # the asked kind leads
+asked_g = r.retrieve("Which threat groups use LSASS memory credential dumping?", "graph", 3)
+assert asked_g["sources"][0]["type"] == "group", asked_g
+cwe = r.retrieve("cross site scripting", "graph", 3)
+assert cwe["sources"][0]["id"] == "CWE-79", cwe             # nothing to expand -> falls back to vector
 bad = Retriever(d, embedder=emb, driver=Broken()).retrieve(q, "hybrid", 3)
 assert "warning" in bad and bad["sources"][0]["id"] == "T1003.001"
 try: r.retrieve(q, "bogus"); raise SystemExit("should fail")
