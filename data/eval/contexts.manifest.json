@@ -1,0 +1,16 @@
+{
+ "dataset": "data/eval/soc_alerts_labeled.jsonl",
+ "dataset_sha256": "4d9c671d021e1a654be6100ff0105c2ce478999011015680ad4ce1ef68c69776",
+ "alerts": 400,
+ "modes": [
+  "none",
+  "vector",
+  "graph",
+  "hybrid"
+ ],
+ "k": 5,
+ "max_chars": 1500,
+ "query_style": "fields",
+ "graph_source": "neo4j",
+ "built": "2026-12-03"
+}

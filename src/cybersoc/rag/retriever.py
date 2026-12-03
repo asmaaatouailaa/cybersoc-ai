@@ -140,6 +140,13 @@ class Retriever:
         self.chunks = [json.loads(l) for l in open(index_dir / "chunks.jsonl", encoding="utf-8")]
         self.vectors = np.load(index_dir / "vectors.npy")
         assert len(self.chunks) == len(self.vectors), "index files do not match, rebuild the index"
+        alias_file = index_dir / "technique_aliases.json"       # old ATT&CK id -> current id
+        self.aliases = json.load(open(alias_file, encoding="utf-8")) if alias_file.exists() else {}
+        if self.aliases:
+            for c in self.chunks:
+                m = c.get("meta") or {}
+                if c["type"] == "sigma_rule" and m.get("techniques"):
+                    m["techniques"] = sorted({self.aliases.get(t, t) for t in m["techniques"]})
         self.by_id = {c["id"]: c for c in self.chunks}
         self._embedder = embedder        # callable: list[str] -> np.ndarray (normalised)
         self._driver = driver

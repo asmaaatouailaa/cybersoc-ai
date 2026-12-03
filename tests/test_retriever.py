@@ -60,6 +60,13 @@ assert "http" not in hy["context"] and "Citation" not in hy["context"] and "\n["
 missing = d / "no_snapshot.json.gz"
 bad = Retriever(d, embedder=emb, driver=Broken(), snapshot=missing).retrieve(q, "hybrid", 3)
 assert "warning" in bad and bad["sources"][0]["id"] == "T1003.001"
+# ---- renumbered techniques: old Sigma tags are mapped to the current id ----
+d2 = Path(tempfile.mkdtemp())
+(d2 / "chunks.jsonl").write_text((d / "chunks.jsonl").read_text()); np.save(d2 / "vectors.npy", np.load(d / "vectors.npy"))
+(d2 / "technique_aliases.json").write_text(json.dumps({"T1003.001": "T1003.999"}))
+ra = Retriever(d2, embedder=emb, driver=Drv())
+assert ra.by_id["rule-1"]["meta"]["techniques"] == ["T1003.999"], ra.by_id["rule-1"]
+assert Retriever(d, embedder=emb, driver=Drv()).by_id["rule-1"]["meta"]["techniques"] == ["T1003.001"]   # no file: unchanged
 # ---- snapshot: same facts without Neo4j ----
 import gzip
 snap = d / "graph_snapshot.json.gz"
