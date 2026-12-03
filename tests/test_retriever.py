@@ -53,8 +53,33 @@ asked_g = r.retrieve("Which threat groups use LSASS memory credential dumping?",
 assert asked_g["sources"][0]["type"] == "group", asked_g
 cwe = r.retrieve("cross site scripting", "graph", 3)
 assert cwe["sources"][0]["id"] == "CWE-79", cwe             # nothing to expand -> falls back to vector
-bad = Retriever(d, embedder=emb, driver=Broken()).retrieve(q, "hybrid", 3)
+from cybersoc.rag.retriever import clean_text
+dirty = "[APT1](https://attack.mitre.org/groups/G0006) used <code>net</code> (Citation: Mandiant APT1)(Citation: X).\nSecond line."
+assert clean_text(dirty) == "APT1 used net . Second line.", clean_text(dirty)
+assert "http" not in hy["context"] and "Citation" not in hy["context"] and "\n[" in hy["context"]
+missing = d / "no_snapshot.json.gz"
+bad = Retriever(d, embedder=emb, driver=Broken(), snapshot=missing).retrieve(q, "hybrid", 3)
 assert "warning" in bad and bad["sources"][0]["id"] == "T1003.001"
+# ---- snapshot: same facts without Neo4j ----
+import gzip
+snap = d / "graph_snapshot.json.gz"
+rows = {"T1003.001": {"Group": [{"ident": "G0016", "name": "APT29", "descr": "[APT29](https://x.org) (Citation: Y) group"}],
+                      "Mitigation": [{"ident": "M1043", "name": "Credential Access Protection", "descr": ""}]}}
+with gzip.open(snap, "wt", encoding="utf-8") as f: json.dump({"version": 1, "techniques": rows}, f)
+rs = Retriever(d, embedder=emb, graph="snapshot", snapshot=snap)
+res = rs.retrieve(q, "hybrid", 8); ids = [s["id"] for s in res["sources"]]
+assert "G0016" in ids and "warning" not in res and rs.graph_status() == "snapshot", res
+assert "Citation" not in res["context"] and "http" not in res["context"]
+res = rs.retrieve("Which threat groups use LSASS memory credential dumping?", "hybrid", 3)
+assert res["sources"][0]["id"] == "G0016", res
+# Neo4j down + snapshot present: automatic switch, no warning
+rb = Retriever(d, embedder=emb, driver=Broken(), snapshot=snap)
+res = rb.retrieve(q, "hybrid", 8)
+assert "warning" not in res and "G0016" in [s["id"] for s in res["sources"]] and rb.graph_status() == "snapshot", res
+# graph="off" and a missing snapshot -> vector only with a warning
+assert "warning" in Retriever(d, embedder=emb, graph="off").retrieve(q, "hybrid", 3)
+assert "warning" in Retriever(d, embedder=emb, graph="snapshot", snapshot=missing).retrieve(q, "graph", 3)
+assert Retriever(d, embedder=emb, graph="snapshot", snapshot=missing).graph_status() == "none"
 try: r.retrieve(q, "bogus"); raise SystemExit("should fail")
 except ValueError: pass
 print("all retriever tests passed"); print(hy["context"])

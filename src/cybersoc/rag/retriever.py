@@ -12,16 +12,21 @@ Modes: none | vector | graph | hybrid
            (parent, detection rules, mitigations, groups, software)
   hybrid : vector hits + graph facts fused with Reciprocal Rank Fusion
 
-Neo4j settings come from .env: NEO4J_URI, NEO4J_USER (or NEO4J_USERNAME), NEO4J_PASSWORD.
-Graph mode needs Neo4j running; if it is not reachable, graph/hybrid fall back to vector
-and say so in "warning".
-Check the graph on your machine:  python src/cybersoc/rag/retriever.py --check
+Where the graph facts come from (graph="auto", the default):
+  1. Neo4j, if it is running (settings in .env: NEO4J_PASSWORD, optional NEO4J_URI / NEO4J_USER)
+  2. otherwise the snapshot file data/processed/graph/graph_snapshot.json.gz (same answers, no Neo4j needed)
+  3. otherwise graph/hybrid fall back to vector and say so in "warning"
+So teammates without Neo4j just need the repo files. Create the snapshot with
+  python scripts/rag/export_graph_snapshot.py
+Check the live graph:  python src/cybersoc/rag/retriever.py --check
 """
-import argparse, json, os, re, time
+import argparse, gzip, json, os, re, time
 from pathlib import Path
 import numpy as np
 
-INDEX = Path("data/processed/vector")
+ROOT = Path(__file__).resolve().parents[3]            # repo root, so it works from any folder
+INDEX = ROOT / "data/processed/vector"
+SNAPSHOT = ROOT / "data/processed/graph/graph_snapshot.json.gz"
 MODEL = "BAAI/bge-small-en-v1.5"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 MODES = ("none", "vector", "graph", "hybrid")
@@ -63,6 +68,20 @@ TYPE_NAME = {"Parent": "technique", "Rule": "sigma_rule", "Mitigation": "mitigat
              "Group": "group", "Software": "software"}
 
 
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(https?://[^)]*\)")
+_CITATION = re.compile(r"\(Citation:[^)]*\)")
+_TAGS = re.compile(r"</?(code|br|i|b)\s*/?>", re.I)
+
+
+def clean_text(text):
+    """ATT&CK descriptions carry markdown links, (Citation: ...) marks and html tags: remove them,
+    and put the text on one line so each context item is one line."""
+    text = _MD_LINK.sub(r"\1", text or "")
+    text = _CITATION.sub("", text)
+    text = _TAGS.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _dedup(items):
     seen, out = set(), []
     for it in items:
@@ -75,13 +94,48 @@ def _dedup(items):
 def _load_env():
     try:
         from dotenv import load_dotenv
+        load_dotenv(ROOT / ".env")
         load_dotenv()
     except Exception:
         pass
 
 
+def neo4j_driver():
+    _load_env()
+    from neo4j import GraphDatabase
+    uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+    user = os.getenv("NEO4J_USER") or os.getenv("NEO4J_USERNAME", "neo4j")
+    return GraphDatabase.driver(uri, auth=(user, os.getenv("NEO4J_PASSWORD", "")),
+                                connection_timeout=3, connection_acquisition_timeout=5)
+
+
+class Neo4jGraph:
+    name = "neo4j"
+
+    def __init__(self, get_driver):
+        self._get_driver = get_driver
+
+    def rows(self, tid, kind, lim):
+        with self._get_driver().session() as s:
+            return [r.data() if hasattr(r, "data") else dict(r)
+                    for r in s.run(GRAPH_QUERIES[kind], id=tid, lim=lim)]
+
+
+class SnapshotGraph:
+    """The same facts as Neo4j, read from a file made by scripts/rag/export_graph_snapshot.py."""
+    name = "snapshot"
+
+    def __init__(self, path):
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            self.data = json.load(f)
+        self.techniques = self.data["techniques"]
+
+    def rows(self, tid, kind, lim):
+        return self.techniques.get(tid, {}).get(kind, [])[:lim]
+
+
 class Retriever:
-    def __init__(self, index_dir=INDEX, embedder=None, driver=None):
+    def __init__(self, index_dir=INDEX, embedder=None, driver=None, graph="auto", snapshot=SNAPSHOT):
         index_dir = Path(index_dir)
         self.chunks = [json.loads(l) for l in open(index_dir / "chunks.jsonl", encoding="utf-8")]
         self.vectors = np.load(index_dir / "vectors.npy")
@@ -89,7 +143,9 @@ class Retriever:
         self.by_id = {c["id"]: c for c in self.chunks}
         self._embedder = embedder        # callable: list[str] -> np.ndarray (normalised)
         self._driver = driver
-        self._graph_ok = None
+        self._graph_mode = graph          # auto | neo4j | snapshot | off
+        self._snapshot_path = Path(snapshot) if snapshot else None
+        self._graph = None                # chosen backend, decided on first use
 
     # ---------- vector ----------
     def _embed(self, text):
@@ -107,14 +163,49 @@ class Retriever:
 
     # ---------- graph ----------
     def _get_driver(self):
-        if self._driver is not None:
-            return self._driver
-        _load_env()
-        from neo4j import GraphDatabase
-        uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
-        user = os.getenv("NEO4J_USER") or os.getenv("NEO4J_USERNAME", "neo4j")
-        self._driver = GraphDatabase.driver(uri, auth=(user, os.getenv("NEO4J_PASSWORD", "")))
+        if self._driver is None:
+            self._driver = neo4j_driver()
         return self._driver
+
+    def _snapshot_graph(self):
+        if not self._snapshot_path or not self._snapshot_path.exists():
+            raise FileNotFoundError("no graph snapshot; run scripts/rag/export_graph_snapshot.py")
+        return SnapshotGraph(self._snapshot_path)
+
+    def _pick_graph(self):
+        mode = self._graph_mode
+        if mode == "off":
+            raise RuntimeError("graph disabled")
+        if mode == "snapshot":
+            return self._snapshot_graph()
+        if mode == "neo4j" or self._driver is not None:       # a driver passed in is used as is
+            return Neo4jGraph(self._get_driver)
+        try:                                                  # auto: Neo4j if it answers, else the snapshot
+            self._get_driver().verify_connectivity()
+            return Neo4jGraph(self._get_driver)
+        except Exception:
+            self._driver = None
+            return self._snapshot_graph()
+
+    def _graph_rows(self, tid, kind, lim):
+        if self._graph is None:
+            self._graph = self._pick_graph()
+        try:
+            return self._graph.rows(tid, kind, lim)
+        except Exception:
+            if self._graph.name == "neo4j" and self._graph_mode == "auto":
+                self._graph = self._snapshot_graph()          # Neo4j died while running: switch to the snapshot
+                return self._graph.rows(tid, kind, lim)
+            raise
+
+    def graph_status(self):
+        """'neo4j', 'snapshot' or 'none': where graph facts come from right now."""
+        try:
+            if self._graph is None:
+                self._graph = self._pick_graph()
+            return self._graph.name
+        except Exception:
+            return "none"
 
     def _seed_techniques(self, hits):
         seeds, seen = [], set()
@@ -138,19 +229,18 @@ class Retriever:
         """Returns a ranked list of graph facts, each {id,type,score,text}."""
         out, seen = [], set()
         seeds = self._seed_techniques(hits)
-        with self._get_driver().session() as s:
-            for rank, tid in enumerate(seeds):
-                tname = self.by_id.get(tid, {}).get("meta", {}).get("name", "")
-                for kind, q in GRAPH_QUERIES.items():
-                    lim = FOCUS_LIMIT if kind == focus else PER_KIND[kind]
-                    for row in s.run(q, id=tid, lim=lim):
-                        ident = row["ident"]
-                        if not ident or (kind, ident) in seen or ident == tid:
-                            continue
-                        seen.add((kind, ident))
-                        text = f"{kind} linked to {tid} {tname}: {row['name'] or ident}. {row['descr'] or ''}".strip()
-                        out.append({"id": str(ident), "type": TYPE_NAME[kind],
-                                    "score": 1.0 / (1 + rank), "text": text})
+        for rank, tid in enumerate(seeds):
+            tname = self.by_id.get(tid, {}).get("meta", {}).get("name", "")
+            for kind in GRAPH_QUERIES:
+                lim = FOCUS_LIMIT if kind == focus else PER_KIND[kind]
+                for row in self._graph_rows(tid, kind, lim):
+                    ident = row["ident"]
+                    if not ident or (kind, ident) in seen or ident == tid:
+                        continue
+                    seen.add((kind, ident))
+                    text = clean_text(f"{kind} linked to {tid} {tname}: {row['name'] or ident}. {row['descr'] or ''}")
+                    out.append({"id": str(ident), "type": TYPE_NAME[kind],
+                                "score": 1.0 / (1 + rank), "text": text})
         if focus:       # stable: answers of the asked kind first, the rest keeps its order
             out.sort(key=lambda it: it["type"] != TYPE_NAME[focus])
         return out
@@ -181,7 +271,7 @@ class Retriever:
                 except Exception as e:           # Neo4j down, wrong password, schema...
                     warning = f"graph unavailable ({type(e).__name__}); used vector only"
                     items = vec[:k]
-        ctx = "\n".join(f"[{i+1}] ({it['type']} {it['id']}) {it['text'][:CTX_CHARS]}"
+        ctx = "\n".join(f"[{i+1}] ({it['type']} {it['id']}) {clean_text(it['text'])[:CTX_CHARS]}"
                         for i, it in enumerate(items))
         res = {"context": ctx,
                "sources": [{"id": it["id"], "type": it["type"], "score": round(it["score"], 4)}
@@ -205,10 +295,7 @@ class Retriever:
 
 def check_graph():
     """Prints what the graph really contains, so the queries can be verified."""
-    r = Retriever.__new__(Retriever)
-    r._driver = None
-    drv = Retriever._get_driver(r)
-    with drv.session() as s:
+    with neo4j_driver().session() as s:
         for label in ("Technique", "Rule", "Mitigation", "Group", "Software"):
             row = s.run(f"MATCH (n:{label}) RETURN keys(n) AS k LIMIT 1").single()
             print(f"{label:11} properties:", row["k"] if row else "NO NODES")

@@ -1,0 +1,10 @@
+{
+ "model": "BAAI/bge-small-en-v1.5",
+ "built": "2026-12-01",
+ "n_chunks": 4823,
+ "by_source": {
+  "sigmahq": 3161,
+  "mitre-attack": 706,
+  "mitre-cwe": 956
+ }
+}
