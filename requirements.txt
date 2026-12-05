@@ -38,3 +38,5 @@ xxhash==4.0.2
 zstandard==0.25.0
 langfuse>=4.7,<5
 python-dotenv>=1,<2
+fastapi==0.165.1
+numpy==2.5.5
