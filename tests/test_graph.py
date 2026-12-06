@@ -53,8 +53,7 @@ def fake_retriever(query):
 
 inv = run_investigation(HIGH, retriever=fake_retriever)
 assert queries and "powershell" in queries[0].lower()
-assert inv.evidence == ["T1059.001 PowerShell"]
-
+assert [e.text for e in inv.evidence] == ["T1059.001 PowerShell"]
 # 6. validate_action drops duplicates
 act = Action(action_id="X-1", type="block_ip", target="185.220.101.5",
              justification="dup test", risk_level="high")
