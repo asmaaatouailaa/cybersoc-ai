@@ -1,0 +1,22 @@
+# Default: the team lead reviews everything not listed below
+*                    @asmaaatouailaa
+
+# Asmaa: agents, schemas, LLMOps, infra, CI, contracts
+/schemas/            @asmaaatouailaa
+/agent_demo.py       @asmaaatouailaa
+/infra/              @asmaaatouailaa
+/.github/            @asmaaatouailaa
+/docs/               @asmaaatouailaa
+
+# Soukaina: data, KG, RAG
+/data/               @SoukainaZAHTI
+/src/                @SoukainaZAHTI
+/scripts/            @SoukainaZAHTI
+/tests/              @SoukainaZAHTI @asmaaatouailaa
+
+# Lina: SLMs, benchmark, inference
+/slm/                @Lina-elbahrani
+/results/            @Lina-elbahrani
+
+# Botaina: web app, security, demo
+/app/                @Botaina23
