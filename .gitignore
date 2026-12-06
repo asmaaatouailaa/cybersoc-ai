@@ -2,3 +2,10 @@
 .env
 __pycache__/
 *.pyc
+data/raw/
+data/interim/
+data/processed/*
+!data/processed/vector/
+!data/processed/graph/
+data/eval/sft/
+tools/
