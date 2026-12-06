@@ -9,7 +9,7 @@ from typing import Callable
 
 from langgraph.graph import END, START, StateGraph
 
-from schemas.models import Action, Alert, IncidentState, Investigation
+from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
 
 Retriever = Callable[[str], list[str]]
 
@@ -45,7 +45,8 @@ def triage(state: IncidentState) -> dict:
 def make_retrieve(retriever: Retriever):
     def retrieve(state: IncidentState) -> dict:
         found = retriever(_alert_text(state.alert))
-        return {"evidence": [*state.evidence, *found]}
+        wrapped = [Evidence(source="retriever", text=t) for t in found]
+        return {"evidence": [*state.evidence, *wrapped]}
     return retrieve
 
 

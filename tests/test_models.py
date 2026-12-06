@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pydantic import ValidationError
 
-from schemas.models import Action, Alert, IncidentState, Investigation
+from schemas.models import (Action, Alert, AuditEvent, Evidence, IncidentState,
+                            Investigation, ResponseAction, RiskAssessment, TriageResult)
 
 # Alert A-001 copied from Botaina's app/backend/mock_data.py
 ALERT = {
@@ -62,7 +63,31 @@ assert Investigation.model_validate_json(inv.model_dump_json()) == inv
 # 5. IncidentState: defaults + update like a LangGraph node would
 state = IncidentState(alert=ALERT)
 assert state.risk == "unknown" and state.proposed_actions == []
-state = state.model_copy(update={"risk": "high", "evidence": ["beacon to 185.220.101.5"]})
+state = state.model_copy(update={"risk": "high",
+                                 "evidence": [Evidence(source="retriever", text="beacon to 185.220.101.5")]})
 assert state.risk == "high"
 
+# 6. New W2 contracts
+tri = TriageResult(alert_id="A-001", priority="P1", risk_level="high", hits=["powershell"])
+assert tri.priority == "P1"
+must_fail(TriageResult, {"alert_id": "A-001", "priority": "P0", "risk_level": "high"}, "bad priority")
+
+ev = Evidence(source="technique", ref_id="T1059.001", text="PowerShell", score=0.82)
+must_fail(Evidence, {"source": "technique", "text": ""}, "empty evidence text")
+must_fail(Evidence, {"source": "technique", "text": "x", "score": -1}, "negative score")
+
+ra = RiskAssessment(risk_level="high", verdict="true_positive", confidence=0.9, rationale="beacon to Tor exit")
+must_fail(RiskAssessment, {**ra.model_dump(), "confidence": 1.5}, "confidence > 1")
+
+assert ResponseAction is Action
+
+# AuditEvent accepts Botaina's log_event(event, **fields) lines
+audit = AuditEvent.model_validate({"ts": "2026-12-06T10:00:00+00:00", "event": "action_executed",
+                                   "action_id": "ACT-1", "actor": "analyst:jdoe"})
+assert audit.model_extra["action_id"] == "ACT-1"
+must_fail(AuditEvent, {"event": "x"}, "missing ts")
+
+inv2 = Investigation(incident_id="INC-2", alert_id="A-001", verdict="needs_review",
+                     summary="s", risk_level="medium", evidence=[ev])
+assert inv2.evidence[0].ref_id == "T1059.001"
 print("models tests passed")

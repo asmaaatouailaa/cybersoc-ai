@@ -2,7 +2,8 @@
 
 Formats aligned with Botaina's API:
 - Alert: fields from app/backend/mock_data.py
-- Action: "contract 4"
+- Action / ResponseAction: "contract 4"
+- AuditEvent: app/backend/audit.py log_event() -> {"ts", "event", **fields}
 """
 
 from datetime import datetime
@@ -15,6 +16,7 @@ RiskLevel = Literal["unknown", "low", "medium", "high", "critical"]
 ActionType = Literal["isolate_host", "block_ip", "disable_account"]  # to agree with Botaina
 ActionStatus = Literal["proposed", "approved", "rejected", "executed", "failed"]
 Verdict = Literal["true_positive", "false_positive", "benign", "needs_review"]
+Priority = Literal["P1", "P2", "P3", "P4"]
 
 
 class StrictModel(BaseModel):
@@ -38,6 +40,35 @@ class Alert(StrictModel):
     raw_log: str | None = None
 
 
+class TriageResult(StrictModel):
+    """Output of the triage agent."""
+
+    alert_id: str
+    priority: Priority
+    risk_level: RiskLevel
+    hits: list[str] = Field(default_factory=list)
+    external_dst: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
+class Evidence(StrictModel):
+    """One piece of context found by the retriever (KG / vector index)."""
+
+    source: str  # e.g. "technique", "sigma_rule", "mitigation", "retriever"
+    ref_id: str | None = None  # e.g. "T1059.001", "rule-1"
+    text: str = Field(min_length=1)
+    score: float | None = Field(default=None, ge=0)
+
+
+class RiskAssessment(StrictModel):
+    """Final judgement on the incident."""
+
+    risk_level: RiskLevel
+    verdict: Verdict
+    confidence: float = Field(ge=0, le=1)
+    rationale: str = Field(min_length=1)
+
+
 class Action(StrictModel):
     """Contract 4: one action proposed by the response agent."""
 
@@ -50,6 +81,18 @@ class Action(StrictModel):
     status: ActionStatus = "proposed"
 
 
+ResponseAction = Action  # name used in issue #8
+
+
+class AuditEvent(BaseModel):
+    """One line of audit.jsonl. Extra fields allowed: log_event(event, **fields)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    ts: datetime
+    event: str = Field(min_length=1)
+
+
 class Investigation(StrictModel):
     """What run_investigation(alert) returns to the web app."""
 
@@ -59,7 +102,7 @@ class Investigation(StrictModel):
     summary: str
     risk_level: RiskLevel
     hypotheses: list[str] = Field(default_factory=list)
-    evidence: list[str] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
     proposed_actions: list[Action] = Field(default_factory=list)
 
 
@@ -69,7 +112,7 @@ class IncidentState(BaseModel):
     alert: Alert
     context: dict[str, Any] = Field(default_factory=dict)
     hypotheses: list[str] = Field(default_factory=list)
-    evidence: list[str] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
     risk: RiskLevel = "unknown"
     verdict: Verdict | None = None
     proposed_actions: list[Action] = Field(default_factory=list)
