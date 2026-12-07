@@ -1,13 +1,15 @@
-"""LangGraph skeleton for CyberSOC AI (W2, issue #8).
+"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12).
 
 START -> triage -> retrieve -> (low risk? -> END) -> response -> validate_action
       -> human_approval (pause until the analyst decides) -> END
 
-Nodes are rule-based placeholders; W3 replaces triage/response with LLM agents.
+triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
+the keyword rules. response is still rule-based (W3 next step).
 run_investigation() stops at human_approval and returns the actions with status
 "proposed"; resume_investigation() applies the analyst's decisions.
 """
 
+import sys
 import uuid
 from typing import Callable, Literal
 
@@ -16,13 +18,14 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from agents.llm import LLM, OllamaLLM
+from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
 from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
 DECISIONS = ("approved", "rejected")
 
-SUSPICIOUS = ("powershell", "-enc", "mimikatz", "lsass", "psexec", "procdump")
 VERDICT = {"unknown": "needs_review", "low": "benign", "medium": "needs_review",
            "high": "true_positive", "critical": "true_positive"}
 
@@ -40,28 +43,19 @@ def offline_retriever(query: str) -> list[str]:
     return [f"offline context for: {query[:60]}"]
 
 
-def _alert_text(alert: Alert) -> str:
-    return " ".join(filter(None, [alert.rule_title, alert.process, alert.command_line]))
-
-
-def triage(state: IncidentState) -> dict:
-    """Placeholder: risk from suspicious keywords + external destination IP."""
-    alert = state.alert
-    hits = [k for k in SUSPICIOUS if k in _alert_text(alert).lower()]
-    external = alert.dst_ip is not None and alert.dst_ip.is_global
-    if hits and external:
-        risk = "high"
-    elif hits or external:
-        risk = "medium"
-    else:
-        risk = "low"
-    context = {**state.context, "triage_hits": hits, "external_dst": external}
-    return {"risk": risk, "context": context}
+def make_triage(llm: LLM | None):
+    def triage(state: IncidentState) -> dict:
+        result, source = triage_alert(state.alert, llm)
+        context = {**state.context, "triage_hits": result.hits, "external_dst": result.external_dst,
+                   "triage": result.model_dump(mode="json"), "triage_source": source}
+        return {"risk": result.risk_level, "context": context,
+                "hypotheses": [*state.hypotheses, *result.reasons]}
+    return triage
 
 
 def make_retrieve(retriever: Retriever):
     def retrieve(state: IncidentState) -> dict:
-        found = retriever(_alert_text(state.alert))
+        found = retriever(alert_text(state.alert))
         wrapped = [Evidence(source="retriever", text=t) for t in found]
         return {"evidence": [*state.evidence, *wrapped]}
     return retrieve
@@ -82,7 +76,7 @@ def response(state: IncidentState) -> dict:
             risk_level=state.risk,
         ))
     if state.risk in ("high", "critical"):
-        hits = ", ".join(state.context.get("triage_hits", []))
+        hits = ", ".join(state.context.get("triage_hits", [])) or "see triage reasons"
         actions.append(Action(
             action_id=f"ACT-{alert.alert_id}-{len(actions) + 1}", type="isolate_host",
             target=alert.host, justification=f"High-risk activity on {alert.host}: {hits}",
@@ -123,10 +117,10 @@ def human_approval(state: IncidentState) -> dict:
     return {"proposed_actions": updated, "approvals": [*state.approvals, *approved]}
 
 
-def build_graph(retriever: Retriever = offline_retriever, checkpointer=None):
+def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None):
     """Without a checkpointer (unit tests) there is no pause: validate_action -> END."""
     graph = StateGraph(IncidentState)
-    graph.add_node("triage", triage)
+    graph.add_node("triage", make_triage(llm))
     graph.add_node("retrieve", make_retrieve(retriever))
     graph.add_node("response", response)
     graph.add_node("validate_action", validate_action)
@@ -167,14 +161,16 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
     )
 
 
-def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever) -> Investigation:
+def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever,
+                      llm: LLM | None = None) -> Investigation:
     """Entry point called by the web app (Botaina's backend).
 
+    llm=None uses the keyword rules (CI, no model). Pass OllamaLLM() to use the SLM.
     If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER)
+    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm)
     graph.invoke(IncidentState(alert=alert), _config(incident_id))
     return _to_investigation(graph, incident_id)
 
@@ -204,11 +200,14 @@ if __name__ == "__main__":
         "host": "WS-014", "user": "jdoe", "src_ip": "10.0.0.14", "dst_ip": "185.220.101.5",
         "process": "powershell.exe", "command_line": "powershell -enc SQBFAFgA...",
     }
-    paused = run_investigation(demo)
+    llm = OllamaLLM() if "--llm" in sys.argv else None
+    print(f"Triage with: {llm.name if llm else 'keyword rules'}")
+    paused = run_investigation(demo, llm=llm)
     print("=== 1. Paused, waiting for the analyst ===")
     print(paused.model_dump_json(indent=2))
-    block, isolate = paused.proposed_actions
-    done = resume_investigation(paused.incident_id,
-                                {block.action_id: "approved", isolate.action_id: "rejected"})
-    print("=== 2. After the analyst's decision ===")
-    print(done.model_dump_json(indent=2))
+    if len(paused.proposed_actions) == 2:
+        block, isolate = paused.proposed_actions
+        done = resume_investigation(paused.incident_id,
+                                    {block.action_id: "approved", isolate.action_id: "rejected"})
+        print("=== 2. After the analyst's decision ===")
+        print(done.model_dump_json(indent=2))
