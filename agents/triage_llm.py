@@ -1,9 +1,11 @@
 """LLM triage agent (W3, issue #12).
 
-alert -> prompts/triage.v1.yaml -> LLM -> JSON -> TriageResult (Pydantic).
+alert -> prompts/triage.v2.yaml -> LLM -> JSON -> TriageResult (Pydantic).
 If the LLM is unavailable or answers badly, falls back to the keyword rules,
 so the pipeline never breaks (and CI runs without any model).
 Fields the model must not decide (alert_id, external_dst) are computed here.
+Prompt-injection guard (agents/guard.py): fields are cleaned before the prompt,
+and a detected injection can only raise the risk, whatever the model says.
 """
 
 import json
@@ -14,10 +16,11 @@ from pathlib import Path
 import yaml
 from pydantic import ValidationError
 
+from agents.guard import apply_guard, clean_text, scan_alert
 from agents.llm import LLM, LLMError
 from schemas.models import Alert, TriageResult
 
-PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "triage.v1.yaml"
+PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "triage.v2.yaml"
 SUSPICIOUS = ("powershell", "-enc", "mimikatz", "lsass", "psexec", "procdump")
 PRIORITY = {"critical": "P1", "high": "P2", "medium": "P3", "unknown": "P3", "low": "P4"}
 
@@ -44,7 +47,7 @@ def render_prompt(alert: Alert, spec: dict) -> tuple[str, str]:
     values = {}
     for name in spec["input_variables"]:
         value = getattr(alert, name, None)
-        values[name] = "n/a" if value is None else str(value)
+        values[name] = "n/a" if value is None else clean_text(str(value))
     return spec["system"], spec["user"].format(**values)
 
 
@@ -89,12 +92,14 @@ def rule_based_triage(alert: Alert) -> TriageResult:
 
 def triage_alert(alert: Alert, llm: LLM | None = None) -> tuple[TriageResult, str]:
     """Return (result, source). source = model name, "rules" or "rules (fallback)"."""
+    findings = scan_alert(alert)
     if llm is None:
-        return rule_based_triage(alert), "rules"
+        return apply_guard(rule_based_triage(alert), findings), "rules"
     system, user = render_prompt(alert, load_prompt())
     try:
-        return parse_triage(llm.chat(system, user), alert), llm.name
+        return apply_guard(parse_triage(llm.chat(system, user), alert), findings), llm.name
     except (LLMError, ValueError, ValidationError) as exc:
         result = rule_based_triage(alert)
         note = f"LLM fallback ({type(exc).__name__})"
-        return result.model_copy(update={"reasons": [*result.reasons, note]}), "rules (fallback)"
+        result = result.model_copy(update={"reasons": [*result.reasons, note]})
+        return apply_guard(result, findings), "rules (fallback)"
