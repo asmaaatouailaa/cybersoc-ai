@@ -4,7 +4,9 @@ START -> triage -> retrieve -> (low risk? -> END) -> response -> validate_action
       -> human_approval (pause until the analyst decides) -> END
 
 triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
-the keyword rules. response is still rule-based (W3 next step).
+the keyword rules. retrieve uses the RAG agent (agents/rag.py, Soukaina's hybrid
+retriever) when one is given, otherwise the offline stand-in. response is still
+rule-based (W3 next step).
 run_investigation() stops at human_approval and returns the actions with status
 "proposed"; resume_investigation() applies the analyst's decisions.
 """
@@ -19,6 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from agents.llm import LLM, OllamaLLM
+from agents.rag import RagAgent
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
 from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
 
@@ -39,7 +42,7 @@ _CHECKPOINTER = InMemorySaver(serde=_SERDE)
 
 
 def offline_retriever(query: str) -> list[str]:
-    """Stand-in for tests/CI (no Neo4j). The real app injects Soukaina's hybrid retriever."""
+    """Stand-in for tests/CI (no index, no Neo4j). The real app passes rag=RagAgent()."""
     return [f"offline context for: {query[:60]}"]
 
 
@@ -53,11 +56,15 @@ def make_triage(llm: LLM | None):
     return triage
 
 
-def make_retrieve(retriever: Retriever):
+def make_retrieve(retriever: Retriever, rag: RagAgent | None = None):
     def retrieve(state: IncidentState) -> dict:
-        found = retriever(alert_text(state.alert))
-        wrapped = [Evidence(source="retriever", text=t) for t in found]
-        return {"evidence": [*state.evidence, *wrapped]}
+        if rag is None:
+            found = retriever(alert_text(state.alert))
+            wrapped = [Evidence(source="retriever", text=t) for t in found]
+            return {"evidence": [*state.evidence, *wrapped]}
+        evidence, info = rag(state.alert)
+        return {"evidence": [*state.evidence, *evidence],
+                "context": {**state.context, "retrieval": info}}
     return retrieve
 
 
@@ -117,11 +124,12 @@ def human_approval(state: IncidentState) -> dict:
     return {"proposed_actions": updated, "approvals": [*state.approvals, *approved]}
 
 
-def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None):
+def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None,
+                rag: RagAgent | None = None):
     """Without a checkpointer (unit tests) there is no pause: validate_action -> END."""
     graph = StateGraph(IncidentState)
     graph.add_node("triage", make_triage(llm))
-    graph.add_node("retrieve", make_retrieve(retriever))
+    graph.add_node("retrieve", make_retrieve(retriever, rag))
     graph.add_node("response", response)
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
@@ -162,15 +170,16 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
 
 
 def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever,
-                      llm: LLM | None = None) -> Investigation:
+                      llm: LLM | None = None, rag: RagAgent | None = None) -> Investigation:
     """Entry point called by the web app (Botaina's backend).
 
     llm=None uses the keyword rules (CI, no model). Pass OllamaLLM() to use the SLM.
+    rag=None uses the offline stand-in. Pass RagAgent() to use Soukaina's hybrid retriever.
     If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm)
+    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag)
     graph.invoke(IncidentState(alert=alert), _config(incident_id))
     return _to_investigation(graph, incident_id)
 
@@ -201,8 +210,10 @@ if __name__ == "__main__":
         "process": "powershell.exe", "command_line": "powershell -enc SQBFAFgA...",
     }
     llm = OllamaLLM() if "--llm" in sys.argv else None
-    print(f"Triage with: {llm.name if llm else 'keyword rules'}")
-    paused = run_investigation(demo, llm=llm)
+    rag = RagAgent() if "--rag" in sys.argv else None
+    print(f"Triage with: {llm.name if llm else 'keyword rules'} | "
+          f"Retrieval with: {'hybrid RAG' if rag else 'offline stand-in'}")
+    paused = run_investigation(demo, llm=llm, rag=rag)
     print("=== 1. Paused, waiting for the analyst ===")
     print(paused.model_dump_json(indent=2))
     if len(paused.proposed_actions) == 2:
