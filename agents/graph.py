@@ -1,21 +1,38 @@
 """LangGraph skeleton for CyberSOC AI (W2, issue #8).
 
-START -> triage -> retrieve -> (low risk? -> END) -> response -> validate_action -> END
+START -> triage -> retrieve -> (low risk? -> END) -> response -> validate_action
+      -> human_approval (pause until the analyst decides) -> END
+
 Nodes are rule-based placeholders; W3 replaces triage/response with LLM agents.
+run_investigation() stops at human_approval and returns the actions with status
+"proposed"; resume_investigation() applies the analyst's decisions.
 """
 
 import uuid
-from typing import Callable
+from typing import Callable, Literal
 
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
 from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
 
 Retriever = Callable[[str], list[str]]
+Decision = Literal["approved", "rejected"]
+DECISIONS = ("approved", "rejected")
 
 SUSPICIOUS = ("powershell", "-enc", "mimikatz", "lsass", "psexec", "procdump")
 VERDICT = {"unknown": "needs_review", "low": "benign", "medium": "needs_review",
            "high": "true_positive", "critical": "true_positive"}
+
+# Remembers where each incident's graph stopped (one thread per incident_id).
+# In memory only: pending approvals are lost if the server restarts (later: SQLite/Postgres saver).
+# Allowlist of our own classes the checkpoint may rebuild (blocks insecure deserialization).
+_SERDE = JsonPlusSerializer(allowed_msgpack_modules=[
+    ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "IncidentState")
+])
+_CHECKPOINTER = InMemorySaver(serde=_SERDE)
 
 
 def offline_retriever(query: str) -> list[str]:
@@ -75,8 +92,7 @@ def response(state: IncidentState) -> dict:
 
 
 def validate_action(state: IncidentState) -> dict:
-    """Pre-check before the web app's own validate_action: drop duplicate actions.
-    The human-approval interrupt is added in the next step."""
+    """Pre-check before the web app's own validate_action: drop duplicate actions."""
     seen, kept = set(), []
     for action in state.proposed_actions:
         key = (action.type, action.target)
@@ -86,7 +102,29 @@ def validate_action(state: IncidentState) -> dict:
     return {"proposed_actions": kept}
 
 
-def build_graph(retriever: Retriever = offline_retriever):
+def human_approval(state: IncidentState) -> dict:
+    """Human-in-the-loop: pause until the SOC analyst approves/rejects each action.
+
+    interrupt() stops the graph here; resume_investigation() restarts it with
+    {action_id: "approved" | "rejected"}. A missing decision counts as rejected (safe default).
+    """
+    if not state.proposed_actions:
+        return {}
+    decisions = interrupt({
+        "question": "Approve or reject each proposed action",
+        "actions": [a.model_dump(mode="json") for a in state.proposed_actions],
+    })
+    updated, approved = [], []
+    for action in state.proposed_actions:
+        decision = decisions.get(action.action_id, "rejected")
+        updated.append(action.model_copy(update={"status": decision}))
+        if decision == "approved":
+            approved.append(action.action_id)
+    return {"proposed_actions": updated, "approvals": [*state.approvals, *approved]}
+
+
+def build_graph(retriever: Retriever = offline_retriever, checkpointer=None):
+    """Without a checkpointer (unit tests) there is no pause: validate_action -> END."""
     graph = StateGraph(IncidentState)
     graph.add_node("triage", triage)
     graph.add_node("retrieve", make_retrieve(retriever))
@@ -97,26 +135,66 @@ def build_graph(retriever: Retriever = offline_retriever):
     graph.add_conditional_edges("retrieve", route_after_retrieve,
                                 {"response": "response", "end": END})
     graph.add_edge("response", "validate_action")
-    graph.add_edge("validate_action", END)
-    return graph.compile()
+    if checkpointer is None:
+        graph.add_edge("validate_action", END)
+        return graph.compile()
+    graph.add_node("human_approval", human_approval)
+    graph.add_edge("validate_action", "human_approval")
+    graph.add_edge("human_approval", END)
+    return graph.compile(checkpointer=checkpointer)
 
 
-def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever) -> Investigation:
-    """Entry point called by the web app (Botaina's backend)."""
-    alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
-    final = build_graph(retriever).invoke(IncidentState(alert=alert))
-    state = IncidentState.model_validate(final)
+def _config(incident_id: str) -> dict:
+    return {"configurable": {"thread_id": incident_id}}
+
+
+def _to_investigation(graph, incident_id: str) -> Investigation:
+    snapshot = graph.get_state(_config(incident_id))
+    state = IncidentState.model_validate(snapshot.values)
+    waiting = bool(snapshot.next)
+    summary = (f"{state.alert.rule_title} on {state.alert.host}: risk {state.risk}, "
+               f"{len(state.proposed_actions)} action(s) proposed")
     return Investigation(
-        incident_id=f"INC-{uuid.uuid4().hex[:8]}",
-        alert_id=alert.alert_id,
+        incident_id=incident_id,
+        alert_id=state.alert.alert_id,
+        status="awaiting_approval" if waiting else "closed",
         verdict=VERDICT[state.risk],
-        summary=f"{alert.rule_title} on {alert.host}: risk {state.risk}, "
-                f"{len(state.proposed_actions)} action(s) proposed",
+        summary=summary + (" (awaiting approval)" if waiting else ""),
         risk_level=state.risk,
         hypotheses=state.hypotheses,
         evidence=state.evidence,
         proposed_actions=state.proposed_actions,
     )
+
+
+def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever) -> Investigation:
+    """Entry point called by the web app (Botaina's backend).
+
+    If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
+    """
+    alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
+    incident_id = f"INC-{uuid.uuid4().hex[:8]}"
+    graph = build_graph(retriever, checkpointer=_CHECKPOINTER)
+    graph.invoke(IncidentState(alert=alert), _config(incident_id))
+    return _to_investigation(graph, incident_id)
+
+
+def resume_investigation(incident_id: str, decisions: dict[str, Decision]) -> Investigation:
+    """Called by the web app when the analyst clicks Approve / Reject.
+
+    decisions = {action_id: "approved" | "rejected"}; actions left out are rejected.
+    """
+    graph = build_graph(checkpointer=_CHECKPOINTER)
+    snapshot = graph.get_state(_config(incident_id))
+    if not snapshot.next:
+        raise ValueError(f"{incident_id} is not waiting for approval")
+    pending = {a.action_id for a in IncidentState.model_validate(snapshot.values).proposed_actions}
+    unknown = set(decisions) - pending
+    bad = {v for v in decisions.values() if v not in DECISIONS}
+    if unknown or bad:
+        raise ValueError(f"invalid decisions: unknown ids {sorted(unknown)}, bad values {sorted(bad)}")
+    graph.invoke(Command(resume=decisions), _config(incident_id))
+    return _to_investigation(graph, incident_id)
 
 
 if __name__ == "__main__":
@@ -126,4 +204,11 @@ if __name__ == "__main__":
         "host": "WS-014", "user": "jdoe", "src_ip": "10.0.0.14", "dst_ip": "185.220.101.5",
         "process": "powershell.exe", "command_line": "powershell -enc SQBFAFgA...",
     }
-    print(run_investigation(demo).model_dump_json(indent=2))
+    paused = run_investigation(demo)
+    print("=== 1. Paused, waiting for the analyst ===")
+    print(paused.model_dump_json(indent=2))
+    block, isolate = paused.proposed_actions
+    done = resume_investigation(paused.incident_id,
+                                {block.action_id: "approved", isolate.action_id: "rejected"})
+    print("=== 2. After the analyst's decision ===")
+    print(done.model_dump_json(indent=2))
