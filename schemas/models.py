@@ -17,7 +17,7 @@ ActionType = Literal["isolate_host", "block_ip", "disable_account"]  # to agree 
 ActionStatus = Literal["proposed", "approved", "rejected", "executed", "failed"]
 Verdict = Literal["true_positive", "false_positive", "benign", "needs_review"]
 Priority = Literal["P1", "P2", "P3", "P4"]
-
+InvestigationStatus = Literal["awaiting_approval", "closed"]
 
 class StrictModel(BaseModel):
     """Base: reject unknown fields so format mismatches fail loudly."""
@@ -98,6 +98,7 @@ class Investigation(StrictModel):
 
     incident_id: str = Field(min_length=1)
     alert_id: str
+    status: InvestigationStatus = "closed"
     verdict: Verdict
     summary: str
     risk_level: RiskLevel
