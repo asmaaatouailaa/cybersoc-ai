@@ -1,0 +1,361 @@
+run,id,valid,text,ttft_s,tokens_per_s,memory_mb
+1,CS-0006,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",13.247830900014378,15.756387821423477,1118.8
+1,CS-0010,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.096906499995384,10.274944608080572,1118.8
+1,CS-0012,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.646723999991082,16.164148838030016,1118.8
+1,CS-0013,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.979309200018179,11.446833026832161,1118.8
+1,CS-0018,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",8.644041799998377,11.591374103462371,1118.8
+1,CS-0019,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",8.225770900025964,9.967900548872993,1118.8
+1,CS-0036,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.361282700032461,14.383353547671119,1118.8
+1,CS-0040,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.206965900026262,12.009162066952445,1118.8
+1,CS-0060,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",12.229106699989643,11.748506056957373,1118.8
+1,CS-0073,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.224977600038983,11.952929730453514,1118.8
+1,CS-0076,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.353867800033186,9.770313213931763,1118.8
+1,CS-0079,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.999181099992711,10.37089815346151,1118.8
+1,CS-0086,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.106499900051858,11.59259966501438,1118.8
+1,CS-0093,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.08360770001309,13.377061002069336,1118.8
+1,CS-0095,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.951813799969386,14.212717663704245,1118.8
+1,CS-0105,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.2752147000283,15.02597123552885,1118.8
+1,CS-0110,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.896978999953717,13.599549750142984,1118.8
+1,CS-0112,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.4913999999989755,13.56230019952634,1118.8
+1,CS-0114,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.029627999989316,15.589083899887587,1118.8
+1,CS-0121,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.962053399998695,16.634446312707553,1118.8
+1,CS-0128,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.465473800024483,13.604051635566499,1118.8
+1,CS-0131,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.5546020999900065,14.305535574719906,1118.8
+1,CS-0133,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.926802299974952,15.759623553312707,1118.8
+1,CS-0134,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",4.343858300009742,17.161451858854264,1118.8
+1,CS-0136,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.127427600033116,11.718630630518401,1118.8
+1,CS-0147,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.5881222000462,12.78223251350288,1118.8
+1,CS-0148,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.928184600023087,15.5894615239811,1118.8
+1,CS-0152,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",3.8620159000274725,11.974988118661322,1118.8
+1,CS-0153,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",3.7733738999813795,15.598259234088736,1118.8
+1,CS-0155,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.043711700011045,15.519286055576924,1118.8
+1,CS-0171,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.451121599995531,12.367393007014874,1118.8
+1,CS-0183,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.10773429996334,16.325840330796783,1118.8
+1,CS-0184,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.323083100025542,16.664984500556585,1118.8
+1,CS-0210,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.8140547999646515,15.61645849782149,1118.8
+1,CS-0225,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.159586800029501,15.125354282413044,1118.8
+1,CS-0228,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.185923599987291,14.889921672503794,1118.8
+1,CS-0234,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.617689199978486,13.833827005752752,1118.8
+1,CS-0246,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.982597100024577,13.576299429391337,1118.8
+1,CS-0247,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.34718589996919,13.013188866852435,1118.8
+1,CS-0253,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",4.95126609998988,13.314735038236307,1118.8
+1,CS-0267,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.751224900013767,10.433842934734393,1118.8
+1,CS-0281,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.2754233999876305,11.780554726255911,1118.8
+1,CS-0293,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.026232699980028,13.02438120738563,1118.8
+1,CS-0297,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.903541399980895,14.152789523927026,1118.8
+1,CS-0303,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.61851729999762,11.842719214578942,1118.8
+1,CS-0309,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.697788799996488,12.518799063255113,1118.8
+1,CS-0310,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.540784600016195,10.465432675889893,1118.8
+1,CS-0313,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",7.0620651000062935,10.746449483297235,1118.8
+1,CS-0314,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.709209799999371,10.979059920567545,1118.8
+1,CS-0316,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.147914900036994,13.0022108094286,1118.8
+1,CS-0325,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.078562000009697,15.74516920051886,1118.8
+1,CS-0331,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",4.4764256999478675,15.906985087326289,1118.8
+1,CS-0338,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.934614500030875,12.485617129531782,1118.8
+1,CS-0348,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.515015099954326,12.39511507866095,1118.8
+1,CS-0353,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",6.297934300033376,14.77125182618192,1118.8
+1,CS-0371,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",4.851889600045979,14.4330188391467,1118.8
+1,CS-0375,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.7203637000056915,12.666643498542289,1118.8
+1,CS-0382,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",4.122679399966728,14.991276806489655,1118.8
+1,CS-0394,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""create_ticket""
+}",5.804219099984039,15.233822178835764,1118.8
+1,CS-0397,True,"{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}",6.823442700027954,12.292726119760784,1118.8

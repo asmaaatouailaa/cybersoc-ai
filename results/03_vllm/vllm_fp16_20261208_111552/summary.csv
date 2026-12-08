@@ -1,0 +1,4 @@
+metric,mean,median,min,max,runs
+batch_tokens_per_s,164.526,164.41,163.088,166.079,3
+single_latency_s,0.885,0.886,0.88,0.89,3
+single_tokens_per_s,48.556,48.536,48.294,48.838,3

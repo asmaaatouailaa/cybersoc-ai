@@ -1,0 +1,11 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "train": "/train_sft.jsonl",
+  "val": "/val_sft.jsonl",
+  "out": "/content/drive/MyDrive/cybersoc/adapter_qwen15",
+  "epochs": 3,
+  "lr": 0.0002,
+  "max_len": 2048,
+  "max_steps": -1,
+  "seed": 42
+}

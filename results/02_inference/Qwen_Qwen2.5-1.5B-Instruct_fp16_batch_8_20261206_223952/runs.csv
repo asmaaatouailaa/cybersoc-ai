@@ -1,0 +1,4 @@
+run,batch,quant,cache,ttft_s,tokens_per_s_total,peak_memory_mb,footprint_mb
+1,8,fp16,on,1.1003,117.832,3708.1,2944.4
+2,8,fp16,on,1.1184,113.578,3708.1,2944.4
+3,8,fp16,on,1.1377,115.633,3708.1,2944.4
