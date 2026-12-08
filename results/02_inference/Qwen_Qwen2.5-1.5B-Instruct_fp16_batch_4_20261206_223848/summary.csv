@@ -1,0 +1,4 @@
+metric,mean,median,min,max,runs
+ttft_s,0.54,0.539,0.5338,0.5468,3
+tokens_per_s_total,74.284,74.581,73.455,74.815,3
+peak_memory_mb,3332.4,3332.4,3332.4,3332.4,3

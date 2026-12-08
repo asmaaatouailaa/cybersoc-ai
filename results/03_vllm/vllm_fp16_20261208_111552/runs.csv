@@ -1,0 +1,4 @@
+run,n_alerts,batch_tokens_per_s,batch_total_s,single_latency_s,single_tokens_per_s
+1,24,166.079,6.214,0.88,48.838
+2,24,164.41,6.277,0.886,48.536
+3,24,163.088,6.328,0.89,48.294

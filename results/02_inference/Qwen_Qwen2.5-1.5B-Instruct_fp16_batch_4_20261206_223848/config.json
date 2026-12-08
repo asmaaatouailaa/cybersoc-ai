@@ -1,0 +1,22 @@
+{
+  "dataset": "soc_alerts_labeled.jsonl",
+  "split": "val",
+  "base": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter": null,
+  "guide": "guide_prompt.txt",
+  "quant": "fp16",
+  "cache": "on",
+  "batch": 4,
+  "runs": 3,
+  "limit": 24,
+  "tag": "batch_4",
+  "max_chars": 1500,
+  "max_new_tokens": 120,
+  "out": "results/02_inference",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct_fp16",
+  "n_alerts": 24,
+  "n_split": 60,
+  "attention": "sdpa",
+  "footprint_mb": 2944.4,
+  "gpu": "Tesla T4"
+}
