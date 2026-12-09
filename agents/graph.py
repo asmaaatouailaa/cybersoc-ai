@@ -22,6 +22,7 @@ from langgraph.types import Command, interrupt
 
 from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
+from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
 from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
 
@@ -150,6 +151,11 @@ def _config(incident_id: str) -> dict:
     return {"configurable": {"thread_id": incident_id}}
 
 
+def _run_config(incident_id: str) -> dict:
+    """Config for graph.invoke(): same thread + Langfuse tracing (W3 #12)."""
+    return add_tracing(_config(incident_id), incident_id)
+
+
 def _to_investigation(graph, incident_id: str) -> Investigation:
     snapshot = graph.get_state(_config(incident_id))
     state = IncidentState.model_validate(snapshot.values)
@@ -180,7 +186,7 @@ def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retrie
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
     graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag)
-    graph.invoke(IncidentState(alert=alert), _config(incident_id))
+    graph.invoke(IncidentState(alert=alert), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
 
 
@@ -198,7 +204,7 @@ def resume_investigation(incident_id: str, decisions: dict[str, Decision]) -> In
     bad = {v for v in decisions.values() if v not in DECISIONS}
     if unknown or bad:
         raise ValueError(f"invalid decisions: unknown ids {sorted(unknown)}, bad values {sorted(bad)}")
-    graph.invoke(Command(resume=decisions), _config(incident_id))
+    graph.invoke(Command(resume=decisions), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
 
 
