@@ -1,5 +1,8 @@
-"""Checks for agents/slm_prompt.py (W4). Run: python -m tests.test_slm_prompt"""
+"""Checks for agents/slm_prompt.py (W4). Run: python tests/test_slm_prompt.py"""
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # project root, for script-style runs (CI)
 import ast
 
 from agents.slm_prompt import (

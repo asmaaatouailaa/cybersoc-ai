@@ -1,9 +1,11 @@
-"""Investigation in Botaina's format (W4). Run: python -m tests.test_investigation_format"""
+"""Investigation in Botaina's format (W4). Run: python tests/test_investigation_format.py"""
 
 import os
+import sys
+from pathlib import Path
 
-os.environ["CYBERSOC_TRACING"] = "0"  # no Langfuse in tests, as in CI
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # project root, for script-style runs (CI)
+os.environ["CYBERSOC_TRACING"] = "0"  # no Langfuse in tests, as in CI 
 from pydantic import ValidationError
 
 from agents.graph import run_investigation
