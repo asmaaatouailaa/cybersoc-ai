@@ -13,7 +13,8 @@ run_investigation() stops at human_approval and returns the actions with status
 
 import sys
 import uuid
-from typing import Callable, Literal
+from collections.abc import Callable
+from typing import Literal
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
