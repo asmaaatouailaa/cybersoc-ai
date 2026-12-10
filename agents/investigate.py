@@ -91,6 +91,9 @@ def make_investigate(slm: LLM | None, rag=None):
         answer, verdict, note = investigate_alert(state, slm)
         context = {**state.context, "slm": answer, "slm_model": slm.name}
         update = {"verdict": verdict, "hypotheses": [*state.hypotheses, note], "context": context}
+        if verdict == "needs_review" and state.risk in ("unknown", "low"):
+            update["risk"] = "medium"  # an uncertain alert must never look benign (Botaina)
+       
         if answer is None:
             return update
         technique = answer["mitre_technique"]

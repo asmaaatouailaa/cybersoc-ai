@@ -93,7 +93,10 @@ def test_disagreement_with_rag_sources_is_reported():
     assert out["context"]["rag_technique"] == "T1059.001"
     assert out["context"]["confidence"] == 0.7
     assert any("RAG sources point to T1059.001 (4/4 sources)" in h for h in out["hypotheses"])
-
+def test_needs_review_is_never_below_medium():
+    state = IncidentState(alert=ALERT, risk="unknown")
+    out = make_investigate(FakeSLM(answer("benign", "NONE")))(state)
+    assert out["verdict"] == "needs_review" and out["risk"] == "medium"
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_"):

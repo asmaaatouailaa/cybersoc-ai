@@ -22,12 +22,13 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from agents.actions import risk_score
 from agents.investigate import SLM_MODEL, make_investigate
 from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
 from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
-from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
+from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Source
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
@@ -166,22 +167,53 @@ def _run_config(incident_id: str) -> dict:
     return add_tracing(_config(incident_id), incident_id)
 
 
+EXPLANATION_LEAD = {"true_positive": "Likely true positive", "false_positive": "Likely false positive",
+                    "benign": "Likely benign", "needs_review": "Manual review required"}
+EXPLANATION_CHARS = 1500
+
+
+def _sources(evidence: list[Evidence]) -> list[Source]:
+    """Botaina's sources: retrieved items only (the SLM's own answer is not a source).
+
+    score = retrieval relevance clipped to [0, 1]; a technique_profile is an exact ID lookup
+    in the knowledge graph, so it gets 1.0. trust stays "untrusted" until the retriever
+    reports a verified provenance (contract 2); Botaina's rule: missing info -> untrusted.
+    """
+    out = []
+    for item in evidence:
+        if item.source == "slm":
+            continue
+        score = 1.0 if item.source == "technique_profile" else min(max(item.score or 0.0, 0.0), 1.0)
+        out.append(Source(id=item.ref_id or item.source, type=item.source, score=score,
+                          trust="untrusted"))
+    return out
+
+
+def _explanation(verdict: str, hypotheses: list[str]) -> str:
+    text = " ".join(h.rstrip(". ") + "." for h in hypotheses)
+    return f"{EXPLANATION_LEAD[verdict]}. {text}".strip()[:EXPLANATION_CHARS]
+
+
 def _to_investigation(graph, incident_id: str) -> Investigation:
     snapshot = graph.get_state(_config(incident_id))
     state = IncidentState.model_validate(snapshot.values)
     waiting = bool(snapshot.next)
+    verdict = state.verdict or VERDICT[state.risk]  # SLM verdict when investigated (W4)
     summary = (f"{state.alert.rule_title} on {state.alert.host}: risk {state.risk}, "
                f"{len(state.proposed_actions)} action(s) proposed")
     return Investigation(
         incident_id=incident_id,
         alert_id=state.alert.alert_id,
         status="awaiting_approval" if waiting else "closed",
-        verdict=state.verdict or VERDICT[state.risk],  # SLM verdict when investigated (W4)
+        verdict=verdict,
         summary=summary + (" (awaiting approval)" if waiting else ""),
         risk_level=state.risk,
         hypotheses=state.hypotheses,
         evidence=state.evidence,
         proposed_actions=state.proposed_actions,
+        risk_score=risk_score(state.risk, state.context.get("confidence")),
+        explanation=_explanation(verdict, state.hypotheses),
+        sources=_sources(state.evidence),
     )
 
 
