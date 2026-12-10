@@ -1,0 +1,19 @@
+run,id,valid,text,ttft_s,tokens_per_s,memory_mb
+1,L1-0001,True,"{
+  ""verdict"": ""true_positive"",
+  ""severity"": ""high"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}",10.051543699984904,15.06135998057956,1118.8
+1,L1-0002,True,"{
+  ""verdict"": ""true_positive"",
+  ""severity"": ""high"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}",7.031902899994748,16.420247866698638,1118.8
+1,L1-0003,True,"{
+  ""verdict"": ""true_positive"",
+  ""severity"": ""high"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}",3.3111593000066932,18.22735938783913,1118.8

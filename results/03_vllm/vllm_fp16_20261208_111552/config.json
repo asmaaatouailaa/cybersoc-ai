@@ -1,0 +1,17 @@
+{
+  "dataset": "soc_alerts_labeled.jsonl",
+  "split": "val",
+  "base": "Qwen/Qwen2.5-1.5B-Instruct",
+  "guide": "guide_prompt.txt",
+  "limit": 24,
+  "runs": 3,
+  "single": 6,
+  "max_chars": 1500,
+  "max_new_tokens": 120,
+  "gpu_util": 0.85,
+  "tag": "vllm_fp16",
+  "out": "results/03_vllm",
+  "n_alerts": 24,
+  "engine": "vllm",
+  "dtype": "float16"
+}

@@ -1,7 +1,4 @@
-# Avancement
 
-| Date | Personne | Fait | Preuve | Résultat clé | Risques |
-|---|---|---|---|---|---|
-| 04/12 | Boutaina | Squelette FastAPI/React, mocks validate_action/execute_sandbox, docs/roles.md, docker-compose | PR ouverte, capture de l'app, pytest : 3 passed, docker compose up OK | API et interface fonctionnent avec données simulées | Contrat 4 à confirmer avec Asmae |
-
-| 11/12 | Boutaina | validate_action et execute_sandbox réels, journal d'audit, JWT + rôles, écrans (incidents, investigation, approbations, audit) | pytest : 23 passed, captures de l'app | Flux proposed→validated→approved→executed contrôlé côté serveur | Format d'audit à aligner avec celui d'Asmae ; cas de sécurité (contrat 5) à écrire en S3 |
+- Semaine 4 (Lina) : endpoint generate() livré, modèle Ollama cybersoc-slm-nf4 (Qwen2.5-1.5B fine-tuné, GGUF Q8_0), macro-F1 0,50 / acc 0,63 sur le test ; procédure dans docs/endpoint.md ; README SLM complété.
+- Semaine 1 (Boutaina) : squelette FastAPI/React avec données simulées, mocks validate_action() et execute_sandbox() (contrat 4), docs/roles.md, docker-compose ; pytest : 3 passed, PR #37.
+- Semaine 2 (Boutaina) : validate_action() et execute_sandbox() réels (liste blanche, cibles protégées, revalidation, approbation obligatoire), journal d'audit, JWT et rôles, écrans (incidents, investigation, exploration du KG, approbations, audit) ; pytest : 23 passed. Reste : aligner le format d'audit avec celui d'Asmae.

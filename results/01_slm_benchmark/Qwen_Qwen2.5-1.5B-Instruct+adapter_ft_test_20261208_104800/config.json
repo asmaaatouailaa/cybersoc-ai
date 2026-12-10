@@ -1,0 +1,17 @@
+{
+  "dataset": "soc_alerts_labeled.jsonl",
+  "split": "test",
+  "base": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter": "/content/drive/MyDrive/cybersoc/adapter_qwen15",
+  "guide": "guide_prompt.txt",
+  "actions": "block_ip,isolate_host,disable_user,reset_password_ticket,quarantine_file,create_ticket,no_action",
+  "tag": "ft_test",
+  "limit": null,
+  "max_chars": 1500,
+  "max_new_tokens": 120,
+  "out": "results/01_slm_benchmark",
+  "model": "Qwen/Qwen2.5-1.5B-Instruct+adapter",
+  "n_alerts": 60,
+  "n_split": 60,
+  "note": "4-bit nf4, decodage glouton, prompt sans exemples"
+}

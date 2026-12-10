@@ -1,0 +1,29 @@
+Labeling rules. Decide from the log itself.
+
+VERDICT
+- true_positive: malicious activity, or consistent with an attack: an attacker can explain it and nothing in the log explains it legitimately.
+- false_positive: it looks like an attack technique, but a legitimate reason is VISIBLE in the alert (for example admin account, maintenance window, software update, authorized scanner). Never invent a reason.
+- benign: ordinary routine activity with nothing suspicious.
+A scan, admin tool or download is not automatically legitimate: it needs evidence (account, time, maintenance window, known publisher).
+
+MITRE TECHNIQUE
+- true_positive: exactly one ID, as precise as possible, for the technique the log shows directly (not what may happen next). If unsure between two sub-techniques, use the parent ID.
+- false_positive or benign: always "NONE".
+- ID only (T followed by 4 digits, optionally a dot and 3 digits), never a name.
+
+SEVERITY
+- low: no impact. Always for false_positive and benign.
+- medium: suspicious activity, limited impact, no proof of compromise.
+- high: confirmed malicious behaviour on a host or account.
+- critical: credential theft, lateral movement, or impact on a sensitive asset (domain controller, critical server).
+
+RECOMMENDED ACTION (exactly one)
+- block_ip: malicious external IP; the alert must contain an external IP address.
+- isolate_host: actively compromised machine; the alert must contain a host.
+- disable_user: account compromised or used maliciously; the alert must contain a user.
+- reset_password_ticket: credentials probably exposed but account not yet abused; needs a user.
+- quarantine_file: malicious file identified on disk; the log must contain a file path.
+- create_ticket: human investigation needed, no obvious containment.
+- no_action: false_positive or benign.
+A true_positive is never no_action. false_positive and benign are always no_action.
+For a domain controller, gateway or administrator account, prefer create_ticket over isolate_host or disable_user.
