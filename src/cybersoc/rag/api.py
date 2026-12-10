@@ -8,6 +8,8 @@ Call:
     {"query": "credential dumping from LSASS memory", "mode": "hybrid", "k": 5}
  -> {"context": "...", "sources": [{"id","type","score"}], "latency_ms": 87.2}   (+ "warning" if the graph was down)
 
+    GET  http://127.0.0.1:8001/technique/T1059.001   -> description + rules, mitigations, groups, software
+
 Asmae can mount it inside the main app instead of running a second server:
     from cybersoc.rag.api import router
     app.include_router(router)
@@ -15,7 +17,7 @@ Asmae can mount it inside the main app instead of running a second server:
 import threading
 from typing import Literal
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from cybersoc.rag.retriever import Retriever
@@ -60,6 +62,16 @@ router = APIRouter()
 def retrieve(req: RetrieveRequest, r: Retriever = Depends(get_retriever)):
     # a plain `def`: FastAPI runs it in a thread, so a slow query does not block the server
     return r.retrieve(req.query.strip(), req.mode, req.k)
+
+
+@router.get("/technique/{tid}")
+def technique(tid: str = Path(..., pattern=r"^T\d{4}(\.\d{3})?$"), limit: int = Query(10, ge=1, le=10),
+              r: Retriever = Depends(get_retriever)):
+    """Description + related rules, mitigations, groups and software of one ATT&CK technique, e.g. T1059.001."""
+    try:
+        return r.technique_profile(tid, limit)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"unknown technique {tid}")
 
 
 @router.get("/health")
