@@ -19,5 +19,10 @@ def log_event(event: str, **fields) -> dict:
 def read_events(limit: int = 200) -> list[dict]:
     if not AUDIT_FILE.exists():
         return []
-    lines = AUDIT_FILE.read_text(encoding="utf-8").splitlines()
-    return [json.loads(l) for l in lines[-limit:]]
+    events = []
+    for line in AUDIT_FILE.read_text(encoding="utf-8-sig").splitlines()[-limit:]:
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue          # ignore une ligne corrompue au lieu de planter /audit
+    return events

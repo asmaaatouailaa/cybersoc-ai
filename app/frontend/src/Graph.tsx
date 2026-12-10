@@ -3,12 +3,8 @@ export type KGEdge = { from: string; to: string; rel?: string };
 export type KGData = { nodes: KGNode[]; edges: KGEdge[] };
 
 export const COLORS: Record<string, string> = {
-  Alert: "#C0392B",
-  Technique: "#8E44AD",
-  Host: "#2E6FBF",
-  User: "#27AE60",
-  IP: "#E67E22",
-  CVE: "#7F8C8D",
+  Alert: "#C0392B", Technique: "#8E44AD", Host: "#2E6FBF",
+  User: "#27AE60", IP: "#E67E22", CVE: "#7F8C8D",
 };
 
 type Props = {
@@ -29,6 +25,7 @@ export default function Graph({ kg, selected, onSelect }: Props) {
 
   return (
     <svg width={W} height={H} style={{ border: "1px solid #888", borderRadius: 8 }}>
+      {/* Arêtes et noms des relations (au milieu de l'arête) */}
       {kg.edges.map((e, i) =>
         pos[e.from] && pos[e.to] && (
           <g key={i}>
@@ -39,8 +36,8 @@ export default function Graph({ kg, selected, onSelect }: Props) {
             />
             {e.rel && (
               <text
-                x={pos[e.from].x + (pos[e.to].x - pos[e.from].x) * 0.3}
-                y={pos[e.from].y + (pos[e.to].y - pos[e.from].y) * 0.3 - 4}
+                x={pos[e.from].x + (pos[e.to].x - pos[e.from].x) * 0.5}
+                y={pos[e.from].y + (pos[e.to].y - pos[e.from].y) * 0.5 - 4}
                 fontSize={9}
                 fill="#aaa"
                 textAnchor="middle"
@@ -55,6 +52,7 @@ export default function Graph({ kg, selected, onSelect }: Props) {
         )
       )}
 
+      {/* Nœuds cliquables */}
       {kg.nodes.map(n => (
         <g
           key={n.id}
@@ -70,6 +68,7 @@ export default function Graph({ kg, selected, onSelect }: Props) {
           <text
             x={pos[n.id].x} y={pos[n.id].y + 32}
             textAnchor="middle" fontSize={11} fill="currentColor"
+            stroke="#14161b" strokeWidth={3} paintOrder="stroke"
           >
             {n.id}
           </text>

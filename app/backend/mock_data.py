@@ -8,9 +8,25 @@ ALERTS = [
    "host": "SRV-02", "user": "backup", "src_ip": "10.0.0.2", "dst_ip": "10.0.0.9",
    "process": "psexec.exe", "command_line": "psexec SRV-09 ...", "raw_log": "..."},
 ]
-KG = {"A-001": {"nodes": [{"id": "A-001", "label": "Alert"}, {"id": "T1059.001", "label": "Technique"},
-                           {"id": "WS-014", "label": "Host"}],
-                "edges": [{"from": "A-001", "to": "T1059.001"}, {"from": "A-001", "to": "WS-014"}]}}
+KG = {
+  "A-001": {
+    "nodes": [
+      {"id": "A-001", "label": "Alert", "props": {"rule": "Suspicious PowerShell EncodedCommand", "severity": "high"}},
+      {"id": "T1059.001", "label": "Technique", "props": {"name": "PowerShell", "tactic": "Execution"}},
+      {"id": "WS-014", "label": "Host", "props": {"os": "Windows 10", "criticality": "medium"}},
+      {"id": "jdoe", "label": "User", "props": {"department": "Finance"}},
+      {"id": "185.220.101.5", "label": "IP", "props": {"reputation": "malveillante (abuse.ch)"}},
+      {"id": "CVE-2021-34527", "label": "CVE", "props": {"name": "PrintNightmare", "kev": "oui"}},
+    ],
+    "edges": [
+      {"from": "A-001", "to": "T1059.001", "rel": "USES_TECHNIQUE"},
+      {"from": "A-001", "to": "WS-014", "rel": "ON_HOST"},
+      {"from": "jdoe", "to": "WS-014", "rel": "LOGGED_ON"},
+      {"from": "WS-014", "to": "185.220.101.5", "rel": "CONNECTED_TO"},
+      {"from": "WS-014", "to": "CVE-2021-34527", "rel": "VULNERABLE_TO"},
+    ],
+  }
+}
 ACTIONS = [
     {"action_id": "ACT-1", "type": "isolate_host", "target": "WS-014", "params": {},
      "justification": "PowerShell encodé vers IP externe", "risk_level": "high", "status": "proposed"},
