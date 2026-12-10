@@ -32,13 +32,17 @@ class OllamaLLM:
         self.name = f"ollama/{self.model}"
 
     def chat(self, system: str, user: str) -> str:
+        # An empty system prompt is left out on purpose: the Modelfile then inserts Qwen's
+        # default system message, which is the setup cybersoc-slm-nf4 was fine-tuned with.
+        messages = [{"role": "user", "content": user}]
+        if system:
+            messages.insert(0, {"role": "system", "content": system})
         payload = {
             "model": self.model,
             "stream": False,
             "format": "json",  # ask Ollama for a JSON answer
             "options": {"temperature": self.temperature},
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": user}],
+            "messages": messages,
         }
         request = urllib.request.Request(
             f"{self.base_url}/api/chat", data=json.dumps(payload).encode("utf-8"),

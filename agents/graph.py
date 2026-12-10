@@ -1,30 +1,34 @@
-"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12).
+"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4).
 
-START -> triage -> retrieve -> (low risk? -> END) -> response -> validate_action
-      -> human_approval (pause until the analyst decides) -> END
+START -> triage -> retrieve -> (low risk? -> END) -> investigate -> response
+      -> validate_action -> human_approval (pause until the analyst decides) -> END
 
 triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
 the keyword rules. retrieve uses the RAG agent (agents/rag.py, Soukaina's hybrid
-retriever) when one is given, otherwise the offline stand-in. response is still
-rule-based (W3 next step).
+retriever) when one is given, otherwise the offline stand-in. investigate asks Lina's
+fine-tuned SLM (agents/investigate.py) when one is given, otherwise it is skipped.
+response is still rule-based (W5 next step).
 run_investigation() stops at human_approval and returns the actions with status
 "proposed"; resume_investigation() applies the analyst's decisions.
 """
 
 import sys
 import uuid
-from typing import Callable, Literal
+from collections.abc import Callable
+from typing import Literal
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from agents.actions import risk_score
+from agents.investigate import SLM_MODEL, make_investigate
 from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
 from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
-from schemas.models import Action, Alert, Evidence, IncidentState, Investigation
+from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Source
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
@@ -70,7 +74,8 @@ def make_retrieve(retriever: Retriever, rag: RagAgent | None = None):
 
 
 def route_after_retrieve(state: IncidentState) -> str:
-    return "end" if state.risk == "low" else "response"
+    """Low-risk alerts stop here (no SLM call); the others are investigated."""
+    return "end" if state.risk == "low" else "investigate"
 
 
 def response(state: IncidentState) -> dict:
@@ -126,17 +131,23 @@ def human_approval(state: IncidentState) -> dict:
 
 
 def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None,
-                rag: RagAgent | None = None):
-    """Without a checkpointer (unit tests) there is no pause: validate_action -> END."""
+                rag: RagAgent | None = None, slm: LLM | None = None):
+    """Without a checkpointer (unit tests) there is no pause: validate_action -> END.
+
+    The investigate node is always added (slm=None makes it a no-op), so the graph has the
+    same nodes when resume_investigation() rebuilds it without a model.
+    """
     graph = StateGraph(IncidentState)
     graph.add_node("triage", make_triage(llm))
     graph.add_node("retrieve", make_retrieve(retriever, rag))
+    graph.add_node("investigate", make_investigate(slm, rag))
     graph.add_node("response", response)
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
     graph.add_edge("triage", "retrieve")
     graph.add_conditional_edges("retrieve", route_after_retrieve,
-                                {"response": "response", "end": END})
+                                {"investigate": "investigate", "end": END})
+    graph.add_edge("investigate", "response")
     graph.add_edge("response", "validate_action")
     if checkpointer is None:
         graph.add_edge("validate_action", END)
@@ -156,36 +167,69 @@ def _run_config(incident_id: str) -> dict:
     return add_tracing(_config(incident_id), incident_id)
 
 
+EXPLANATION_LEAD = {"true_positive": "Likely true positive", "false_positive": "Likely false positive",
+                    "benign": "Likely benign", "needs_review": "Manual review required"}
+EXPLANATION_CHARS = 1500
+
+
+def _sources(evidence: list[Evidence]) -> list[Source]:
+    """Botaina's sources: retrieved items only (the SLM's own answer is not a source).
+
+    score = retrieval relevance clipped to [0, 1]; a technique_profile is an exact ID lookup
+    in the knowledge graph, so it gets 1.0. trust stays "untrusted" until the retriever
+    reports a verified provenance (contract 2); Botaina's rule: missing info -> untrusted.
+    """
+    out = []
+    for item in evidence:
+        if item.source == "slm":
+            continue
+        score = 1.0 if item.source == "technique_profile" else min(max(item.score or 0.0, 0.0), 1.0)
+        out.append(Source(id=item.ref_id or item.source, type=item.source, score=score,
+                          trust="untrusted"))
+    return out
+
+
+def _explanation(verdict: str, hypotheses: list[str]) -> str:
+    text = " ".join(h.rstrip(". ") + "." for h in hypotheses)
+    return f"{EXPLANATION_LEAD[verdict]}. {text}".strip()[:EXPLANATION_CHARS]
+
+
 def _to_investigation(graph, incident_id: str) -> Investigation:
     snapshot = graph.get_state(_config(incident_id))
     state = IncidentState.model_validate(snapshot.values)
     waiting = bool(snapshot.next)
+    verdict = state.verdict or VERDICT[state.risk]  # SLM verdict when investigated (W4)
     summary = (f"{state.alert.rule_title} on {state.alert.host}: risk {state.risk}, "
                f"{len(state.proposed_actions)} action(s) proposed")
     return Investigation(
         incident_id=incident_id,
         alert_id=state.alert.alert_id,
         status="awaiting_approval" if waiting else "closed",
-        verdict=VERDICT[state.risk],
+        verdict=verdict,
         summary=summary + (" (awaiting approval)" if waiting else ""),
         risk_level=state.risk,
         hypotheses=state.hypotheses,
         evidence=state.evidence,
         proposed_actions=state.proposed_actions,
+        risk_score=risk_score(state.risk, state.context.get("confidence")),
+        explanation=_explanation(verdict, state.hypotheses),
+        sources=_sources(state.evidence),
     )
 
 
 def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever,
-                      llm: LLM | None = None, rag: RagAgent | None = None) -> Investigation:
+                      llm: LLM | None = None, rag: RagAgent | None = None,
+                      slm: LLM | None = None) -> Investigation:
     """Entry point called by the web app (Botaina's backend).
 
     llm=None uses the keyword rules (CI, no model). Pass OllamaLLM() to use the SLM.
     rag=None uses the offline stand-in. Pass RagAgent() to use Soukaina's hybrid retriever.
+    slm=None skips the investigation. Pass OllamaLLM(SLM_MODEL) to use Lina's fine-tuned model.
     If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag)
+    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag, slm=slm)
     graph.invoke(IncidentState(alert=alert), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
 
@@ -217,9 +261,11 @@ if __name__ == "__main__":
     }
     llm = OllamaLLM() if "--llm" in sys.argv else None
     rag = RagAgent() if "--rag" in sys.argv else None
+    slm = OllamaLLM(SLM_MODEL) if "--slm" in sys.argv else None
     print(f"Triage with: {llm.name if llm else 'keyword rules'} | "
-          f"Retrieval with: {'hybrid RAG' if rag else 'offline stand-in'}")
-    paused = run_investigation(demo, llm=llm, rag=rag)
+          f"Retrieval with: {rag.mode + ' RAG' if rag else 'offline stand-in'} | "
+          f"Investigation with: {slm.name if slm else 'skipped'}")
+    paused = run_investigation(demo, llm=llm, rag=rag, slm=slm)
     print("=== 1. Paused, waiting for the analyst ===")
     print(paused.model_dump_json(indent=2))
     if len(paused.proposed_actions) == 2:
