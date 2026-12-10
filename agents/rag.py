@@ -50,9 +50,9 @@ def to_evidence(result: dict) -> tuple[list[Evidence], list[str]]:
                                  text=text, score=max(0.0, float(score)) if score is not None else None))
     return evidence, flagged
 
-
+# Alerts: vector k=5 (Soukaina's eval: 44% vs 33% hybrid). Analyst questions use mode="hybrid".
 class RagAgent:
-    def __init__(self, retriever=None, mode: str = "hybrid", k: int = 5):
+    def __init__(self, retriever=None, mode: str = "vector", k: int = 5):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         self._retriever = retriever
@@ -68,7 +68,7 @@ class RagAgent:
         info = {"mode": self.mode, "k": self.k, "query": alert_query(alert)}
         try:
             result = self.retriever.retrieve(info["query"], self.mode, self.k)
-        except Exception as exc:  # index/model/Neo4j problem: never break the investigation
+        except Exception as exc:  # noqa: BLE001 - index/model/Neo4j down must never break the investigation
             info["warning"] = f"retrieval failed ({type(exc).__name__}: {exc})"[:300]
             return [], info
         evidence, flagged = to_evidence(result)

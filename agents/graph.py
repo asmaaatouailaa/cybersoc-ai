@@ -139,7 +139,7 @@ def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm
     graph = StateGraph(IncidentState)
     graph.add_node("triage", make_triage(llm))
     graph.add_node("retrieve", make_retrieve(retriever, rag))
-    graph.add_node("investigate", make_investigate(slm))
+    graph.add_node("investigate", make_investigate(slm, rag))
     graph.add_node("response", response)
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
