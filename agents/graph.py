@@ -231,7 +231,7 @@ if __name__ == "__main__":
     rag = RagAgent() if "--rag" in sys.argv else None
     slm = OllamaLLM(SLM_MODEL) if "--slm" in sys.argv else None
     print(f"Triage with: {llm.name if llm else 'keyword rules'} | "
-          f"Retrieval with: {'hybrid RAG' if rag else 'offline stand-in'} | "
+          f"Retrieval with: {rag.mode + ' RAG' if rag else 'offline stand-in'} | "
           f"Investigation with: {slm.name if slm else 'skipped'}")
     paused = run_investigation(demo, llm=llm, rag=rag, slm=slm)
     print("=== 1. Paused, waiting for the analyst ===")

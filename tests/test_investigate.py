@@ -26,7 +26,7 @@ class FakeSLM:
 
 class FakeRetriever:
     def technique_profile(self, tid, limit=10):
-        if tid != "T1059.001":
+        if tid not in ("T1059.001", "T1218.011"):
             raise KeyError(tid)
         return {"id": tid, "name": "PowerShell", "tactics": ["execution"],
                 "description": "Adversaries may abuse PowerShell commands and scripts."}
@@ -83,6 +83,16 @@ def test_confidence_levels():
     assert confidence(True, True) == 0.9
     assert confidence(False, True) == 0.2
 
+def test_disagreement_with_rag_sources_is_reported():
+    rules = [Evidence(source="sigma_rule", ref_id=f"rule-{i}", score=0.79,
+                      text="Sigma rule: Suspicious Encoded PowerShell. ATT&CK: T1059.001. Level: high.")
+             for i in range(4)]
+    out = run(FakeSLM(answer("true_positive", "T1218.011")), FakeRag(), rules)
+    assert out["context"]["technique_verified"] is True  # the ID exists in ATT&CK...
+    assert out["context"]["technique_in_rag"] is False   # ...but the sources disagree
+    assert out["context"]["rag_technique"] == "T1059.001"
+    assert out["context"]["confidence"] == 0.7
+    assert any("RAG sources point to T1059.001 (4/4 sources)" in h for h in out["hypotheses"])
 
 if __name__ == "__main__":
     for name, func in list(globals().items()):

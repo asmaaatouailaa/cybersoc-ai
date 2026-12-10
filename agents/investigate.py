@@ -2,14 +2,20 @@
 
 Asks Lina's fine-tuned SLM (cybersoc-slm-nf4) for a verdict, an ATT&CK technique and an
 action, with the exact training prompt (agents/slm_prompt.py), then checks the technique
-against Soukaina's knowledge graph (Retriever.technique_profile). The model's known limits
-(docs/endpoint.md) decide how its answer is used:
+against Soukaina's knowledge graph (Retriever.technique_profile) and against the techniques
+cited by the retrieved sources. The model's known limits (docs/endpoint.md) decide how its
+answer is used:
 - it never predicts false_positive, so its answer never closes an alert: anything other
   than true_positive becomes needs_review;
 - its severity is unreliable (accuracy 0.45), so the risk level stays computed by code;
 - it invents some ATT&CK IDs, so a technique unknown to the graph is dropped;
+- its exact technique is right only ~3% of the time, so a disagreement with the retrieved
+  sources is reported to the analyst and lowers the confidence;
 - an invalid or unreachable answer falls back to needs_review (fail safe).
 """
+
+import re
+from collections import Counter
 
 from agents.llm import LLM, LLMError
 from agents.slm_prompt import build_prompt, parse_answer
@@ -17,6 +23,7 @@ from schemas.models import Evidence, IncidentState
 
 SLM_MODEL = "cybersoc-slm-nf4"
 PROFILE_CHARS = 400
+TECHNIQUE_IN_TEXT = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
 
 
 def _parent(technique: str) -> str:
@@ -37,11 +44,29 @@ def investigate_alert(state: IncidentState, slm: LLM) -> tuple[dict | None, str,
     return answer, verdict, note
 
 
+def rag_techniques(evidence: list[Evidence]) -> tuple[Counter, int]:
+    """ATT&CK IDs cited by the retrieved sources, counted once per source.
+
+    Uses the ref_id of technique sources and the "ATT&CK: T..." part of Sigma rule texts.
+    Returns (counts, number of retrieved sources).
+    """
+    counts, sources = Counter(), 0
+    for item in evidence:
+        if item.source in ("slm", "technique_profile"):
+            continue
+        sources += 1
+        ids = set(TECHNIQUE_IN_TEXT.findall(item.text))
+        if item.ref_id and TECHNIQUE_IN_TEXT.fullmatch(item.ref_id):
+            ids.add(item.ref_id)
+        counts.update(ids)
+    return counts, sources
+
+
 def check_technique(technique: str, rag, evidence: list[Evidence]
                     ) -> tuple[dict | None, bool | None, bool]:
     """Return (profile, known to the graph? (None = not checked), same family in RAG top-k?)."""
-    rag_ids = {_parent(e.ref_id) for e in evidence if e.ref_id and e.ref_id.startswith("T")}
-    in_rag = _parent(technique) in rag_ids
+    counts, _ = rag_techniques(evidence)
+    in_rag = _parent(technique) in {_parent(t) for t in counts}
     if rag is None:
         return None, None, in_rag
     try:
@@ -76,6 +101,12 @@ def make_investigate(slm: LLM | None, rag=None):
             update["hypotheses"].append(
                 f"SLM technique {technique} is not in ATT&CK (invented ID): ignored")
             answer = {**answer, "mitre_technique": "NONE"}
+        counts, sources = rag_techniques(state.evidence)
+        rag_top = counts.most_common(1)[0] if counts else None
+        if rag_top and technique != "NONE" and not in_rag:
+            update["hypotheses"].append(
+                f"RAG sources point to {rag_top[0]} ({rag_top[1]}/{sources} sources), "
+                f"not to the SLM technique {technique}")
         kept = answer["mitre_technique"]
         evidence = [*state.evidence,
                     Evidence(source="slm", ref_id=None if kept == "NONE" else kept, text=note)]
@@ -86,6 +117,7 @@ def make_investigate(slm: LLM | None, rag=None):
                                      text=text[:PROFILE_CHARS]))
         context.update({"slm": answer, "technique_profile": profile,
                         "technique_verified": verified, "technique_in_rag": in_rag,
+                        "rag_technique": rag_top[0] if rag_top else None,
                         "confidence": confidence(verified, in_rag)})
         update["evidence"] = evidence
         return update
