@@ -252,6 +252,34 @@ class Retriever:
             out.sort(key=lambda it: it["type"] != TYPE_NAME[focus])
         return out
 
+    # ---------- one technique, everything we know ----------
+    PROFILE_KINDS = {"Parent": "related_techniques", "Rule": "rules", "Mitigation": "mitigations",
+                     "Group": "groups", "Software": "software"}
+
+    def technique_profile(self, tid, limit=10):
+        """Description + related entities of one ATT&CK technique (works with Neo4j or the snapshot).
+        Old ids (T1086) are translated to the current one. Raises KeyError for an unknown technique.
+        Note: the graph has no CVE/KEV -> technique links, so there are none here."""
+        old = tid
+        tid = self.aliases.get(tid, tid)
+        chunk = self.by_id.get(tid)
+        if not chunk or chunk["type"] != "technique":
+            raise KeyError(tid)
+        meta = chunk.get("meta") or {}
+        out = {"id": tid, "name": meta.get("name", ""), "tactics": meta.get("tactics", []),
+               "description": clean_text(chunk["text"])}
+        if old != tid:
+            out["renamed_from"] = old
+        try:
+            for kind, key in self.PROFILE_KINDS.items():
+                rows = self._graph_rows(tid, kind, max(1, min(limit, FOCUS_LIMIT)))
+                out[key] = [{"id": r["ident"], "name": r["name"]} for r in rows if r.get("ident")]
+        except Exception as e:
+            out["warning"] = f"graph unavailable ({type(e).__name__}); no related entities"
+            for key in self.PROFILE_KINDS.values():
+                out.setdefault(key, [])
+        return out
+
     # ---------- main entry ----------
     def retrieve(self, query, mode="hybrid", k=5):
         if mode not in MODES:

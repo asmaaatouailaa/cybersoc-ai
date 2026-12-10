@@ -60,12 +60,25 @@ assert "http" not in hy["context"] and "Citation" not in hy["context"] and "\n["
 missing = d / "no_snapshot.json.gz"
 bad = Retriever(d, embedder=emb, driver=Broken(), snapshot=missing).retrieve(q, "hybrid", 3)
 assert "warning" in bad and bad["sources"][0]["id"] == "T1003.001"
+# ---- technique profile: description + related entities ----
+prof = r.technique_profile("T1003.001")
+assert prof["name"] == "LSASS Memory" and "credential dumping" in prof["description"], prof
+assert [x["id"] for x in prof["groups"]] == ["G0016"] and [x["id"] for x in prof["mitigations"]] == ["M1043"], prof
+assert [x["id"] for x in prof["rules"]] == ["rule-1"] and prof["software"] == [], prof
+try: r.technique_profile("T9999"); raise SystemExit("should fail")
+except KeyError: pass
+try: r.technique_profile("CWE-79"); raise SystemExit("a weakness is not a technique")
+except KeyError: pass
+assert "warning" in Retriever(d, embedder=emb, driver=Broken(), snapshot=d / "none.json.gz").technique_profile("T1003.001")
 # ---- renumbered techniques: old Sigma tags are mapped to the current id ----
 d2 = Path(tempfile.mkdtemp())
 (d2 / "chunks.jsonl").write_text((d / "chunks.jsonl").read_text()); np.save(d2 / "vectors.npy", np.load(d / "vectors.npy"))
 (d2 / "technique_aliases.json").write_text(json.dumps({"T1003.001": "T1003.999"}))
 ra = Retriever(d2, embedder=emb, driver=Drv())
 assert ra.by_id["rule-1"]["meta"]["techniques"] == ["T1003.999"], ra.by_id["rule-1"]
+(d2 / "technique_aliases.json").write_text(json.dumps({"T1003.001": "T1003.999", "T1086": "T1003.001"}))
+rb2 = Retriever(d2, embedder=emb, driver=Drv())
+assert rb2.technique_profile("T1086")["renamed_from"] == "T1086"
 assert Retriever(d, embedder=emb, driver=Drv()).by_id["rule-1"]["meta"]["techniques"] == ["T1003.001"]   # no file: unchanged
 # ---- snapshot: same facts without Neo4j ----
 import gzip
