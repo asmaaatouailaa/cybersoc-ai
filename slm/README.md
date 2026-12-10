@@ -164,3 +164,32 @@ graphs, ce qui contribue à l'écart. Démarrage du moteur : 81 s. Mesure de vit
 - Vitesse et mémoire : dépendent du matériel (PC local pour Ollama, Tesla T4 pour la semaine 3) ; `ttft_s` influencé par le
   cache de prompt avec Ollama ; la mémoire n'est déclarée que par Ollama
 - Prefix caching non testé ; vLLM évalué sans l'adaptateur et sans mesure de qualité
+
+## Export et service du modèle (semaine 4)
+Le modèle retenu est servi par Ollama sous le nom `cybersoc-slm-nf4` (procédure et paramètres figés : `docs/endpoint.md`).
+L'adaptateur QLoRA a été entraîné sur une base 4 bits ; une première fusion dans la base FP16 (`cybersoc-slm`) a donné un
+modèle plus faible que celui évalué (macro-F1 0,37 contre 0,49). La fusion dans la base nf4 dé-quantifiée corrige l'écart.
+
+| Test (60 alertes) | acc | macro-F1 | recall TP | recall benign | ID inventés |
+|---|---|---|---|---|---|
+| Référence « toujours true_positive » | 0,60 | 0,25 | 1,00 | 0,00 | |
+| Fine-tuné, Hugging Face 4 bits | 0,63 | 0,49 | 0,78 | 0,83 | 2 % |
+| Ollama, fusion FP16 → GGUF Q8_0 (`cybersoc-slm`, non retenu) | 0,50 | 0,37 | 0,50 | 1,00 | 8 % |
+| **Ollama, fusion nf4 → GGUF Q8_0 (`cybersoc-slm-nf4`, retenu)** | **0,63** | **0,50** | **0,78** | **0,83** | **3 %** |
+
+Résultats : `results/gguf_table.csv`.
+
+## Conclusion : quel modèle, quelle quantification, pourquoi
+- **Modèle** : Qwen2.5-1.5B-Instruct fine-tuné par QLoRA. Sur le test, le macro-F1 passe de 0,15 (modèle de base) à 0,49 ;
+  les trois modèles de la baseline sans fine-tuning restent entre 0,25 et 0,45, avec jusqu'à 31 % d'ID ATT&CK inventés pour
+  le 3B.
+- **Quantification** : sur la validation (60 alertes), INT4 donne le meilleur compromis entre mémoire (1332 Mo contre 3177 Mo
+  en FP16) et qualité (macro-F1 0,44 contre 0,35), sans gain de vitesse sur Tesla T4 avec bitsandbytes. L'écart de qualité
+  entre précisions est à lire avec prudence (une alerte vaut 1,7 point) ; il s'explique en partie par l'entraînement sur base
+  nf4. Le modèle servi est un GGUF Q8_0 fusionné sur base nf4.
+- **Cache KV** : activé, environ 3,3 fois plus de tokens/s (23,3 contre 7,1). **Batching** : lot de 4 comme compromis (74,6
+  tokens/s, premier token 0,54 s) ; lot de 8 : 115,6 tokens/s mais premier token 1,1 s.
+- **vLLM** : environ 1,9 fois plus rapide en requêtes isolées (48,6 contre 25,5 tokens/s) ; vitesse seulement, sans mesure de
+  qualité ni adaptateur.
+- **Limites** : le modèle ne prédit jamais `false_positive`, retrouve rarement la technique ATT&CK exacte (3 %), et les
+  étiquettes `severity` et `recommended_action` sont provisoires. Le prefix caching n'a pas été testé.
