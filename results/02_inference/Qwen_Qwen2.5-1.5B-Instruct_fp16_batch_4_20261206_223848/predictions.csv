@@ -1,0 +1,193 @@
+run,id,valid,text,ttft_s,tokens_per_s,memory_mb
+1,CS-0006,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.568,18.476,3265.7
+1,CS-0010,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.568,18.476,3265.7
+1,CS-0012,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.568,18.476,3265.7
+1,CS-0013,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.568,18.476,3265.7
+1,CS-0018,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.5394,19.537,3275.2
+1,CS-0019,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.5394,19.537,3275.2
+1,CS-0036,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.5394,19.537,3275.2
+1,CS-0040,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.5394,19.537,3275.2
+1,CS-0060,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.6221,18.568,3332.4
+1,CS-0073,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.6221,18.568,3332.4
+1,CS-0076,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.6221,18.568,3332.4
+1,CS-0079,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.6221,18.568,3332.4
+1,CS-0086,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4917,19.393,3332.4
+1,CS-0093,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4917,19.393,3332.4
+1,CS-0095,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4917,19.393,3332.4
+1,CS-0105,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4917,19.393,3332.4
+1,CS-0110,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4926,16.614,3332.4
+1,CS-0112,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4926,16.614,3332.4
+1,CS-0114,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4926,16.614,3332.4
+1,CS-0121,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.4926,16.614,3332.4
+1,CS-0128,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.489,17.918,3332.4
+1,CS-0131,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.489,17.918,3332.4
+1,CS-0133,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.489,17.918,3332.4
+1,CS-0134,,"```json
+{
+  ""verdict"": ""false_positive"",
+  ""severity"": ""medium"",
+  ""mitre_technique"": ""NONE"",
+  ""recommended_action"": ""no_action""
+}
+```",0.489,17.918,3332.4
