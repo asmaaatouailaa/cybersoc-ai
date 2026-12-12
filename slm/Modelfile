@@ -3,7 +3,7 @@
 # Creation : ollama create cybersoc-slm-nf4 -f Modelfile
 # Le fichier .gguf doit etre dans le meme dossier.
 
-FROM ./cybersoc-slm-nf4-q8_0.gguf
+FROM ./cybersoc-slm-adv-q8_0.gguf
 
 # Gabarit ChatML de Qwen2.5.
 # Sans message systeme, le gabarit Qwen insere un message par defaut :
