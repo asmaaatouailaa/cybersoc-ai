@@ -35,7 +35,15 @@ from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
 from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
-from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Recommendation, Source
+from schemas.models import (
+    Action,
+    Alert,
+    Evidence,
+    IncidentState,
+    Investigation,
+    Recommendation,
+    Source,
+)
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
