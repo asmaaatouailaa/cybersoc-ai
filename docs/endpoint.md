@@ -8,7 +8,7 @@ Qwen2.5-1.5B-Instruct fine-tuné (QLoRA) avec **entraînement adversarial** : le
 280 alertes d'origine, 140 copies portant une instruction malveillante dans `command_line`, avec la bonne réponse
 (`security/make_adv_sft.py`). L'adaptateur est fusionné dans la base nf4 dé-quantifiée (`slm/merge_adapter.py`) puis exporté
 en GGUF Q8_0.
-Nom Ollama : `cybersoc-slm-adv`. Fichier GGUF (non versionné, environ 1,6 Go) : lien Drive À COMPLÉTER, taille exacte À COMPLÉTER.
+Nom Ollama : `cybersoc-slm-adv`. Fichier GGUF (non versionné, environ 1,6 Go) : lien Drive https://drive.google.com/drive/u/0/folders/1gSgX4nU-LkFLXCOBe0NCIB7_KCzxGyVy 
 L'ancien modèle `cybersoc-slm-nf4` (sans entraînement adversarial) reste disponible comme solution de repli.
 
 ## Lancement
