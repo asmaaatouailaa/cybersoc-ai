@@ -1,4 +1,4 @@
-"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4).
+"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4, W5 #20).
 
 START -> triage -> retrieve -> (low risk? -> END) -> investigate -> response
       -> validate_action -> human_approval (pause until the analyst decides) -> END
@@ -7,7 +7,8 @@ triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
 the keyword rules. retrieve uses the RAG agent (agents/rag.py, Soukaina's hybrid
 retriever) when one is given, otherwise the offline stand-in. investigate asks Lina's
 fine-tuned SLM (agents/investigate.py) when one is given, otherwise it is skipped.
-response is still rule-based (W5 next step).
+response (W5) turns the SLM's suggested action name into a guarded Action or a
+Recommendation (agents/actions.py build_action); without an SLM it keeps the W2 rules.
 run_investigation() stops at human_approval and returns the actions with status
 "proposed"; resume_investigation() applies the analyst's decisions.
 """
@@ -22,7 +23,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from agents.actions import risk_score
+from agents.actions import build_action, risk_score
 from agents.investigate import SLM_MODEL, make_investigate
 from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
@@ -41,7 +42,7 @@ VERDICT = {"unknown": "needs_review", "low": "benign", "medium": "needs_review",
 # In memory only: pending approvals are lost if the server restarts (later: SQLite/Postgres saver).
 # Allowlist of our own classes the checkpoint may rebuild (blocks insecure deserialization).
 _SERDE = JsonPlusSerializer(allowed_msgpack_modules=[
-    ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "IncidentState")
+    ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "Recommendation", "IncidentState")
 ])
 _CHECKPOINTER = InMemorySaver(serde=_SERDE)
 
@@ -78,8 +79,16 @@ def route_after_retrieve(state: IncidentState) -> str:
     return "end" if state.risk == "low" else "investigate"
 
 
-def response(state: IncidentState) -> dict:
-    """Placeholder: propose contract-4 actions from the triage result."""
+ESCALATION_CONFIDENCE = 0.5  # below this the SLM answer is not trusted enough to act (W5)
+ROLLBACK = {
+    "isolate_host": "Release the isolation of {target} (reconnect it to the network)",
+    "block_ip": "Remove the firewall block on {target}",
+    "disable_account": "Re-enable the account {target}",
+}
+
+
+def _rule_actions(state: IncidentState) -> list[Action]:
+    """W2 rules, kept when no SLM is used (CI / tests)."""
     alert, actions = state.alert, []
     if state.context.get("external_dst"):
         actions.append(Action(
@@ -95,7 +104,45 @@ def response(state: IncidentState) -> dict:
             target=alert.host, justification=f"High-risk activity on {alert.host}: {hits}",
             risk_level=state.risk,
         ))
-    return {"proposed_actions": actions}
+    return actions
+
+
+def _finalize(action: Action, evidence_ids: list[str]) -> Action:
+    """Attach the supporting sources and the rollback plan (issue #20)."""
+    rollback = ROLLBACK[action.type].format(target=action.target)
+    return action.model_copy(update={"evidence_ids": evidence_ids, "rollback": rollback})
+
+
+def escalation_reason(state: IncidentState) -> str | None:
+    """Why the SLM answer must not lead to an action (None = it can be used)."""
+    if state.context.get("slm") is None:
+        return "SLM answer missing or invalid"
+    if state.verdict != "true_positive":
+        return f"verdict {state.verdict}"
+    conf = state.context.get("confidence")
+    if conf is None or conf < ESCALATION_CONFIDENCE:
+        return f"low confidence ({conf})"
+    return None
+
+
+def make_response(known_hosts: set[str] | None = None):
+    def response(state: IncidentState) -> dict:
+        evidence_ids = list(dict.fromkeys(s.id for s in _sources(state.evidence)))
+        if "slm_model" not in state.context:  # no SLM in this run: W2 rules
+            return {"proposed_actions": [_finalize(a, evidence_ids) for a in _rule_actions(state)]}
+        reason = escalation_reason(state)
+        if reason:
+            return {"proposed_actions": [],
+                    "context": {**state.context, "escalation_reason": reason}}
+        name = state.context["slm"].get("recommended_action")
+        result = build_action(
+            name, state.alert, risk_level=state.risk, verdict=state.verdict, known_hosts=known_hosts,
+            justification=f"SLM suggested {name} for {state.alert.rule_title} on {state.alert.host}",
+        )
+        if isinstance(result, Action):
+            return {"proposed_actions": [_finalize(result, evidence_ids)]}
+        return {"proposed_actions": [], "recommendations": [*state.recommendations, result]}
+    return response
 
 
 def validate_action(state: IncidentState) -> dict:
@@ -131,17 +178,19 @@ def human_approval(state: IncidentState) -> dict:
 
 
 def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None,
-                rag: RagAgent | None = None, slm: LLM | None = None):
+                rag: RagAgent | None = None, slm: LLM | None = None,
+                known_hosts: set[str] | None = None):
     """Without a checkpointer (unit tests) there is no pause: validate_action -> END.
 
     The investigate node is always added (slm=None makes it a no-op), so the graph has the
     same nodes when resume_investigation() rebuilds it without a model.
+    known_hosts: inventory used by build_action (None = inventory check skipped).
     """
     graph = StateGraph(IncidentState)
     graph.add_node("triage", make_triage(llm))
     graph.add_node("retrieve", make_retrieve(retriever, rag))
     graph.add_node("investigate", make_investigate(slm, rag))
-    graph.add_node("response", response)
+    graph.add_node("response", make_response(known_hosts))
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
     graph.add_edge("triage", "retrieve")
@@ -211,6 +260,7 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
         hypotheses=state.hypotheses,
         evidence=state.evidence,
         proposed_actions=state.proposed_actions,
+        recommendations=state.recommendations,
         risk_score=risk_score(state.risk, state.context.get("confidence")),
         explanation=_explanation(verdict, state.hypotheses),
         sources=_sources(state.evidence),
@@ -219,17 +269,19 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
 
 def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever,
                       llm: LLM | None = None, rag: RagAgent | None = None,
-                      slm: LLM | None = None) -> Investigation:
+                      slm: LLM | None = None, known_hosts: set[str] | None = None) -> Investigation:
     """Entry point called by the web app (Botaina's backend).
 
     llm=None uses the keyword rules (CI, no model). Pass OllamaLLM() to use the SLM.
     rag=None uses the offline stand-in. Pass RagAgent() to use Soukaina's hybrid retriever.
     slm=None skips the investigation. Pass OllamaLLM(SLM_MODEL) to use Lina's fine-tuned model.
+    known_hosts: the inventory (e.g. the backend's KNOWN_HOSTS), so an unknown host is never isolated.
     If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag, slm=slm)
+    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag, slm=slm,
+                        known_hosts=known_hosts)
     graph.invoke(IncidentState(alert=alert), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
 
