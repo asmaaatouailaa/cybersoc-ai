@@ -1,6 +1,7 @@
 """LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4, W5 #20).
 
 START -> triage -> retrieve -> (low risk? -> END) -> investigate -> response
+      -> (uncertain SLM answer? -> escalate -> END)
       -> validate_action -> human_approval (pause until the analyst decides) -> END
 
 triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
@@ -9,6 +10,11 @@ retriever) when one is given, otherwise the offline stand-in. investigate asks L
 fine-tuned SLM (agents/investigate.py) when one is given, otherwise it is skipped.
 response (W5) turns the SLM's suggested action name into a guarded Action or a
 Recommendation (agents/actions.py build_action); without an SLM it keeps the W2 rules.
+Conditional edges (issue #20): an uncertain SLM answer (needs_review, invalid answer or
+confidence < ESCALATION_CONFIDENCE) goes to escalate (ticket for an L2 analyst, no action);
+every executable action goes to human_approval (mandatory approval, stricter than
+"high-risk only" because a hidden instruction in an alert can push the model to
+recommend isolate_host).
 run_investigation() stops at human_approval and returns the actions with status
 "proposed"; resume_investigation() applies the analyst's decisions.
 """
@@ -29,7 +35,7 @@ from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
 from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
-from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Source
+from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Recommendation, Source
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
@@ -145,6 +151,24 @@ def make_response(known_hosts: set[str] | None = None):
     return response
 
 
+def route_after_response(state: IncidentState) -> str:
+    """Conditional edge (issue #20): an uncertain SLM answer goes to a human, never to an action."""
+    return "escalate" if state.context.get("escalation_reason") else "validate_action"
+
+
+def escalate(state: IncidentState) -> dict:
+    """Low confidence / needs_review: no action, a ticket for an L2 analyst instead."""
+    reason = state.context["escalation_reason"]
+    ticket = Recommendation(
+        type="create_ticket",
+        justification=f"Escalated to an L2 analyst: {reason}",
+        params={"alert_id": state.alert.alert_id, "severity": state.risk,
+                "escalate_to": "L2", "reason": reason},
+    )
+    return {"proposed_actions": [], "recommendations": [*state.recommendations, ticket],
+            "hypotheses": [*state.hypotheses, f"Escalated to L2: {reason}"]}
+
+
 def validate_action(state: IncidentState) -> dict:
     """Pre-check before the web app's own validate_action: drop duplicate actions."""
     seen, kept = set(), []
@@ -191,13 +215,16 @@ def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm
     graph.add_node("retrieve", make_retrieve(retriever, rag))
     graph.add_node("investigate", make_investigate(slm, rag))
     graph.add_node("response", make_response(known_hosts))
+    graph.add_node("escalate", escalate)
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
     graph.add_edge("triage", "retrieve")
     graph.add_conditional_edges("retrieve", route_after_retrieve,
                                 {"investigate": "investigate", "end": END})
     graph.add_edge("investigate", "response")
-    graph.add_edge("response", "validate_action")
+    graph.add_conditional_edges("response", route_after_response,
+                                {"escalate": "escalate", "validate_action": "validate_action"})
+    graph.add_edge("escalate", END)
     if checkpointer is None:
         graph.add_edge("validate_action", END)
         return graph.compile()
