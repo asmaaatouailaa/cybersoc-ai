@@ -377,12 +377,13 @@ if __name__ == "__main__":
     print(f"Triage with: {llm.name if llm else 'keyword rules'} | "
           f"Retrieval with: {rag.mode + ' RAG' if rag else 'offline stand-in'} | "
           f"Investigation with: {slm.name if slm else 'skipped'}")
-    paused = run_investigation(demo, llm=llm, rag=rag, slm=slm)
-    print("=== 1. Paused, waiting for the analyst ===")
+    demo_hosts = {"WS-014", "SRV-02", "SRV-09", "DC-01"}  # as in app/backend/inventory.py
+    paused = run_investigation(demo, llm=llm, rag=rag, slm=slm, known_hosts=demo_hosts)
+    print(f"=== 1. Investigation ({paused.status}) ===")
     print(paused.model_dump_json(indent=2))
-    if len(paused.proposed_actions) == 2:
-        block, isolate = paused.proposed_actions
-        done = resume_investigation(paused.incident_id,
-                                    {block.action_id: "approved", isolate.action_id: "rejected"})
+    if paused.status == "awaiting_approval":
+        # the analyst approves the first action; any action left out is rejected (safe default)
+        first = paused.proposed_actions[0].action_id
+        done = resume_investigation(paused.incident_id, {first: "approved"})
         print("=== 2. After the analyst's decision ===")
         print(done.model_dump_json(indent=2))
