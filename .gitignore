@@ -17,3 +17,4 @@ data/eval/sft/
 tools/
 node_modules/
 audit.jsonl
+checkpoints/

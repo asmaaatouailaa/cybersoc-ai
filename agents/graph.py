@@ -16,16 +16,21 @@ every executable action goes to human_approval (mandatory approval, stricter tha
 "high-risk only" because a hidden instruction in an alert can push the model to
 recommend isolate_host).
 run_investigation() stops at human_approval and returns the actions with status
-"proposed"; resume_investigation() applies the analyst's decisions.
+"proposed"; resume_investigation() applies the analyst's decisions. The pause is saved in
+SQLite (CYBERSOC_CHECKPOINT_DB), so it can be resumed after a restart.
 """
 
+import os
+import sqlite3
 import sys
 import uuid
 from collections.abc import Callable
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -52,13 +57,33 @@ DECISIONS = ("approved", "rejected")
 VERDICT = {"unknown": "needs_review", "low": "benign", "medium": "needs_review",
            "high": "true_positive", "critical": "true_positive"}
 
-# Remembers where each incident's graph stopped (one thread per incident_id).
-# In memory only: pending approvals are lost if the server restarts (later: SQLite/Postgres saver).
 # Allowlist of our own classes the checkpoint may rebuild (blocks insecure deserialization).
 _SERDE = JsonPlusSerializer(allowed_msgpack_modules=[
     ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "Recommendation", "IncidentState")
 ])
-_CHECKPOINTER = InMemorySaver(serde=_SERDE)
+
+# Where each incident's graph stopped is stored in SQLite (one thread per incident_id), so a
+# pending approval survives a server restart and can be resumed days later (issue #20).
+CHECKPOINT_DB_ENV = "CYBERSOC_CHECKPOINT_DB"
+DEFAULT_CHECKPOINT_DB = "checkpoints/incidents.sqlite"  # git-ignored
+
+
+def make_checkpointer(path: str) -> SqliteSaver:
+    """Durable checkpointer on a SQLite file (":memory:" for a throwaway one)."""
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    # check_same_thread=False: LangGraph may use the connection from worker threads;
+    # SqliteSaver serializes access with its own lock.
+    return SqliteSaver(sqlite3.connect(path, check_same_thread=False), serde=_SERDE)
+
+
+@lru_cache(maxsize=1)
+def get_checkpointer() -> SqliteSaver:
+    """One shared checkpointer per process; the path comes from CYBERSOC_CHECKPOINT_DB.
+
+    Tests change the variable and call get_checkpointer.cache_clear() to simulate a restart.
+    """
+    return make_checkpointer(os.environ.get(CHECKPOINT_DB_ENV, DEFAULT_CHECKPOINT_DB))
 
 
 def offline_retriever(query: str) -> list[str]:
@@ -315,7 +340,7 @@ def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retrie
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag, slm=slm,
+    graph = build_graph(retriever, checkpointer=get_checkpointer(), llm=llm, rag=rag, slm=slm,
                         known_hosts=known_hosts)
     graph.invoke(IncidentState(alert=alert), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
@@ -326,7 +351,7 @@ def resume_investigation(incident_id: str, decisions: dict[str, Decision]) -> In
 
     decisions = {action_id: "approved" | "rejected"}; actions left out are rejected.
     """
-    graph = build_graph(checkpointer=_CHECKPOINTER)
+    graph = build_graph(checkpointer=get_checkpointer())
     snapshot = graph.get_state(_config(incident_id))
     if not snapshot.next:
         raise ValueError(f"{incident_id} is not waiting for approval")
