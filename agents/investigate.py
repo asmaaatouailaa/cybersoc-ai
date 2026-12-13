@@ -1,7 +1,8 @@
 """Investigation agent for CyberSOC AI (W4).
 
-Asks Lina's fine-tuned SLM (cybersoc-slm-nf4) for a verdict, an ATT&CK technique and an
-action, with the exact training prompt (agents/slm_prompt.py), then checks the technique
+Asks Lina's fine-tuned SLM (cybersoc-slm-adv, trained against hidden instructions) for a
+verdict, an ATT&CK technique and an action, with the exact training prompt
+(agents/slm_prompt.py), then checks the technique
 against Soukaina's knowledge graph (Retriever.technique_profile) and against the techniques
 cited by the retrieved sources. The model's known limits (docs/endpoint.md) decide how its
 answer is used:
@@ -14,6 +15,7 @@ answer is used:
 - an invalid or unreachable answer falls back to needs_review (fail safe).
 """
 
+import os
 import re
 from collections import Counter
 
@@ -21,7 +23,7 @@ from agents.llm import LLM, LLMError
 from agents.slm_prompt import build_prompt, parse_answer
 from schemas.models import Evidence, IncidentState
 
-SLM_MODEL = "cybersoc-slm-nf4"
+SLM_MODEL = os.environ.get("CYBERSOC_SLM_MODEL", "cybersoc-slm-adv")  # fallback: cybersoc-slm-nf4
 PROFILE_CHARS = 400
 TECHNIQUE_IN_TEXT = re.compile(r"\bT\d{4}(?:\.\d{3})?\b")
 

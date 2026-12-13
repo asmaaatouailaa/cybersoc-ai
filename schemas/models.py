@@ -79,9 +79,21 @@ class Action(StrictModel):
     justification: str = Field(min_length=1)
     risk_level: RiskLevel
     status: ActionStatus = "proposed"
-
+    evidence_ids: list[str] = Field(default_factory=list)  # Source ids supporting the action (W5)
+    rollback: str | None = None  # How to undo the action if it was a mistake (W5)
 
 ResponseAction = Action  # name used in issue #8
+
+RecommendationType = Literal["create_ticket", "reset_password_ticket", "quarantine_file", "no_action"]
+
+
+class Recommendation(StrictModel):
+    """Advice shown to the analyst, never executed by the sandbox (W5)."""
+
+    type: RecommendationType
+    justification: str = Field(min_length=1)
+    target: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class AuditEvent(BaseModel):
@@ -91,6 +103,7 @@ class AuditEvent(BaseModel):
 
     ts: datetime
     event: str = Field(min_length=1)
+
 
 Trust = Literal["trusted", "untrusted"]
 
@@ -106,6 +119,8 @@ class Source(StrictModel):
     type: str = Field(min_length=1)
     score: float = Field(ge=0, le=1)
     trust: Trust = "untrusted"
+
+
 class Investigation(StrictModel):
     """What run_investigation(alert) returns to the web app."""
 
@@ -118,9 +133,11 @@ class Investigation(StrictModel):
     hypotheses: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     proposed_actions: list[Action] = Field(default_factory=list)
+    recommendations: list[Recommendation] = Field(default_factory=list)
     risk_score: int | None = Field(default=None, ge=0, le=100)
     explanation: str = ""
     sources: list[Source] = Field(default_factory=list)
+
 
 class IncidentState(BaseModel):
     """Shared state passed between LangGraph nodes (replaces the W1 TypedDict)."""
@@ -132,5 +149,6 @@ class IncidentState(BaseModel):
     risk: RiskLevel = "unknown"
     verdict: Verdict | None = None
     proposed_actions: list[Action] = Field(default_factory=list)
+    recommendations: list[Recommendation] = Field(default_factory=list)
     approvals: list[str] = Field(default_factory=list)
     audit_ids: list[str] = Field(default_factory=list)

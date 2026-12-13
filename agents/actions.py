@@ -14,9 +14,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass, field
 
-from schemas.models import Action
+from schemas.models import Action, Recommendation
 
 # Lina's 7 labels (slm/guide_prompt.txt)
 LINA_ACTIONS = ("block_ip", "isolate_host", "disable_user", "reset_password_ticket",
@@ -27,9 +26,9 @@ EXECUTABLE = {"block_ip": "block_ip", "isolate_host": "isolate_host",
 
 # Guardrails (kept in line with Botaina's protected targets)
 PROTECTED_HOSTS = {"dc-01"}
-_PROTECTED_HOST_RE = re.compile(r"^(dc|gw|fw|gateway|router)[-_\d]|domain.?controller", re.I)
+_PROTECTED_HOST_RE = re.compile(r"^(dc|gw|fw|gateway|router)[-_\d]|domain.?controller", re.IGNORECASE)
 ADMIN_ACCOUNTS = {"administrator", "admin", "root", "krbtgt", "domain admins"}
-_ADMIN_RE = re.compile(r"(^adm[-_]|[-_]adm$|^admin)", re.I)
+_ADMIN_RE = re.compile(r"(^adm[-_]|[-_]adm$|^admin)", re.IGNORECASE)
 _PATH_RE = re.compile(
     r"[A-Za-z]:\\(?:[^\\/:*?\"<>|\r\n\s]+\\)*[^\\/:*?\"<>|\r\n\s]+\.[A-Za-z0-9]{1,5}"
     r"|/(?:[\w.-]+/)+[\w.-]+"
@@ -38,13 +37,7 @@ _PATH_RE = re.compile(
 RISK_RANGES = {"low": (0, 33), "medium": (34, 66), "high": (67, 89), "critical": (90, 100)}
 
 
-@dataclass(frozen=True)
-class Recommendation:
-    """Advice for the analyst. Never executed by the sandbox."""
-    type: str
-    justification: str
-    target: str | None = None
-    params: dict = field(default_factory=dict)
+
 
 
 # ---------- risk mapping (agreed by the team, deterministic) ----------

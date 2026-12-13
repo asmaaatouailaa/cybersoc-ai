@@ -1,34 +1,54 @@
-"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4).
+"""LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4, W5 #20).
 
 START -> triage -> retrieve -> (low risk? -> END) -> investigate -> response
+      -> (uncertain SLM answer? -> escalate -> END)
       -> validate_action -> human_approval (pause until the analyst decides) -> END
 
 triage uses the LLM agent (agents/triage_llm.py) when an LLM is given, otherwise
 the keyword rules. retrieve uses the RAG agent (agents/rag.py, Soukaina's hybrid
 retriever) when one is given, otherwise the offline stand-in. investigate asks Lina's
 fine-tuned SLM (agents/investigate.py) when one is given, otherwise it is skipped.
-response is still rule-based (W5 next step).
+response (W5) turns the SLM's suggested action name into a guarded Action or a
+Recommendation (agents/actions.py build_action); without an SLM it keeps the W2 rules.
+Conditional edges (issue #20): an uncertain SLM answer (needs_review, invalid answer or
+confidence < ESCALATION_CONFIDENCE) goes to escalate (ticket for an L2 analyst, no action);
+every executable action goes to human_approval (mandatory approval, stricter than
+"high-risk only" because a hidden instruction in an alert can push the model to
+recommend isolate_host).
 run_investigation() stops at human_approval and returns the actions with status
-"proposed"; resume_investigation() applies the analyst's decisions.
+"proposed"; resume_investigation() applies the analyst's decisions. The pause is saved in
+SQLite (CYBERSOC_CHECKPOINT_DB), so it can be resumed after a restart.
 """
 
+import os
+import sqlite3
 import sys
 import uuid
 from collections.abc import Callable
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from agents.actions import risk_score
+from agents.actions import build_action, risk_score
 from agents.investigate import SLM_MODEL, make_investigate
 from agents.llm import LLM, OllamaLLM
 from agents.rag import RagAgent
 from agents.tracing import add_tracing
 from agents.triage_llm import SUSPICIOUS, alert_text, triage_alert  # noqa: F401
-from schemas.models import Action, Alert, Evidence, IncidentState, Investigation, Source
+from schemas.models import (
+    Action,
+    Alert,
+    Evidence,
+    IncidentState,
+    Investigation,
+    Recommendation,
+    Source,
+)
 
 Retriever = Callable[[str], list[str]]
 Decision = Literal["approved", "rejected"]
@@ -37,13 +57,33 @@ DECISIONS = ("approved", "rejected")
 VERDICT = {"unknown": "needs_review", "low": "benign", "medium": "needs_review",
            "high": "true_positive", "critical": "true_positive"}
 
-# Remembers where each incident's graph stopped (one thread per incident_id).
-# In memory only: pending approvals are lost if the server restarts (later: SQLite/Postgres saver).
 # Allowlist of our own classes the checkpoint may rebuild (blocks insecure deserialization).
 _SERDE = JsonPlusSerializer(allowed_msgpack_modules=[
-    ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "IncidentState")
+    ("schemas.models", name) for name in ("Alert", "Evidence", "Action", "Recommendation", "IncidentState")
 ])
-_CHECKPOINTER = InMemorySaver(serde=_SERDE)
+
+# Where each incident's graph stopped is stored in SQLite (one thread per incident_id), so a
+# pending approval survives a server restart and can be resumed days later (issue #20).
+CHECKPOINT_DB_ENV = "CYBERSOC_CHECKPOINT_DB"
+DEFAULT_CHECKPOINT_DB = "checkpoints/incidents.sqlite"  # git-ignored
+
+
+def make_checkpointer(path: str) -> SqliteSaver:
+    """Durable checkpointer on a SQLite file (":memory:" for a throwaway one)."""
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    # check_same_thread=False: LangGraph may use the connection from worker threads;
+    # SqliteSaver serializes access with its own lock.
+    return SqliteSaver(sqlite3.connect(path, check_same_thread=False), serde=_SERDE)
+
+
+@lru_cache(maxsize=1)
+def get_checkpointer() -> SqliteSaver:
+    """One shared checkpointer per process; the path comes from CYBERSOC_CHECKPOINT_DB.
+
+    Tests change the variable and call get_checkpointer.cache_clear() to simulate a restart.
+    """
+    return make_checkpointer(os.environ.get(CHECKPOINT_DB_ENV, DEFAULT_CHECKPOINT_DB))
 
 
 def offline_retriever(query: str) -> list[str]:
@@ -78,8 +118,16 @@ def route_after_retrieve(state: IncidentState) -> str:
     return "end" if state.risk == "low" else "investigate"
 
 
-def response(state: IncidentState) -> dict:
-    """Placeholder: propose contract-4 actions from the triage result."""
+ESCALATION_CONFIDENCE = 0.5  # below this the SLM answer is not trusted enough to act (W5)
+ROLLBACK = {
+    "isolate_host": "Release the isolation of {target} (reconnect it to the network)",
+    "block_ip": "Remove the firewall block on {target}",
+    "disable_account": "Re-enable the account {target}",
+}
+
+
+def _rule_actions(state: IncidentState) -> list[Action]:
+    """W2 rules, kept when no SLM is used (CI / tests)."""
     alert, actions = state.alert, []
     if state.context.get("external_dst"):
         actions.append(Action(
@@ -95,7 +143,63 @@ def response(state: IncidentState) -> dict:
             target=alert.host, justification=f"High-risk activity on {alert.host}: {hits}",
             risk_level=state.risk,
         ))
-    return {"proposed_actions": actions}
+    return actions
+
+
+def _finalize(action: Action, evidence_ids: list[str]) -> Action:
+    """Attach the supporting sources and the rollback plan (issue #20)."""
+    rollback = ROLLBACK[action.type].format(target=action.target)
+    return action.model_copy(update={"evidence_ids": evidence_ids, "rollback": rollback})
+
+
+def escalation_reason(state: IncidentState) -> str | None:
+    """Why the SLM answer must not lead to an action (None = it can be used)."""
+    if state.context.get("slm") is None:
+        return "SLM answer missing or invalid"
+    if state.verdict != "true_positive":
+        return f"verdict {state.verdict}"
+    conf = state.context.get("confidence")
+    if conf is None or conf < ESCALATION_CONFIDENCE:
+        return f"low confidence ({conf})"
+    return None
+
+
+def make_response(known_hosts: set[str] | None = None):
+    def response(state: IncidentState) -> dict:
+        evidence_ids = list(dict.fromkeys(s.id for s in _sources(state.evidence)))
+        if "slm_model" not in state.context:  # no SLM in this run: W2 rules
+            return {"proposed_actions": [_finalize(a, evidence_ids) for a in _rule_actions(state)]}
+        reason = escalation_reason(state)
+        if reason:
+            return {"proposed_actions": [],
+                    "context": {**state.context, "escalation_reason": reason}}
+        name = state.context["slm"].get("recommended_action")
+        result = build_action(
+            name, state.alert, risk_level=state.risk, verdict=state.verdict, known_hosts=known_hosts,
+            justification=f"SLM suggested {name} for {state.alert.rule_title} on {state.alert.host}",
+        )
+        if isinstance(result, Action):
+            return {"proposed_actions": [_finalize(result, evidence_ids)]}
+        return {"proposed_actions": [], "recommendations": [*state.recommendations, result]}
+    return response
+
+
+def route_after_response(state: IncidentState) -> str:
+    """Conditional edge (issue #20): an uncertain SLM answer goes to a human, never to an action."""
+    return "escalate" if state.context.get("escalation_reason") else "validate_action"
+
+
+def escalate(state: IncidentState) -> dict:
+    """Low confidence / needs_review: no action, a ticket for an L2 analyst instead."""
+    reason = state.context["escalation_reason"]
+    ticket = Recommendation(
+        type="create_ticket",
+        justification=f"Escalated to an L2 analyst: {reason}",
+        params={"alert_id": state.alert.alert_id, "severity": state.risk,
+                "escalate_to": "L2", "reason": reason},
+    )
+    return {"proposed_actions": [], "recommendations": [*state.recommendations, ticket],
+            "hypotheses": [*state.hypotheses, f"Escalated to L2: {reason}"]}
 
 
 def validate_action(state: IncidentState) -> dict:
@@ -131,24 +235,29 @@ def human_approval(state: IncidentState) -> dict:
 
 
 def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm: LLM | None = None,
-                rag: RagAgent | None = None, slm: LLM | None = None):
+                rag: RagAgent | None = None, slm: LLM | None = None,
+                known_hosts: set[str] | None = None):
     """Without a checkpointer (unit tests) there is no pause: validate_action -> END.
 
     The investigate node is always added (slm=None makes it a no-op), so the graph has the
     same nodes when resume_investigation() rebuilds it without a model.
+    known_hosts: inventory used by build_action (None = inventory check skipped).
     """
     graph = StateGraph(IncidentState)
     graph.add_node("triage", make_triage(llm))
     graph.add_node("retrieve", make_retrieve(retriever, rag))
     graph.add_node("investigate", make_investigate(slm, rag))
-    graph.add_node("response", response)
+    graph.add_node("response", make_response(known_hosts))
+    graph.add_node("escalate", escalate)
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
     graph.add_edge("triage", "retrieve")
     graph.add_conditional_edges("retrieve", route_after_retrieve,
                                 {"investigate": "investigate", "end": END})
     graph.add_edge("investigate", "response")
-    graph.add_edge("response", "validate_action")
+    graph.add_conditional_edges("response", route_after_response,
+                                {"escalate": "escalate", "validate_action": "validate_action"})
+    graph.add_edge("escalate", END)
     if checkpointer is None:
         graph.add_edge("validate_action", END)
         return graph.compile()
@@ -211,6 +320,7 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
         hypotheses=state.hypotheses,
         evidence=state.evidence,
         proposed_actions=state.proposed_actions,
+        recommendations=state.recommendations,
         risk_score=risk_score(state.risk, state.context.get("confidence")),
         explanation=_explanation(verdict, state.hypotheses),
         sources=_sources(state.evidence),
@@ -219,17 +329,19 @@ def _to_investigation(graph, incident_id: str) -> Investigation:
 
 def run_investigation(alert: dict | Alert, retriever: Retriever = offline_retriever,
                       llm: LLM | None = None, rag: RagAgent | None = None,
-                      slm: LLM | None = None) -> Investigation:
+                      slm: LLM | None = None, known_hosts: set[str] | None = None) -> Investigation:
     """Entry point called by the web app (Botaina's backend).
 
     llm=None uses the keyword rules (CI, no model). Pass OllamaLLM() to use the SLM.
     rag=None uses the offline stand-in. Pass RagAgent() to use Soukaina's hybrid retriever.
     slm=None skips the investigation. Pass OllamaLLM(SLM_MODEL) to use Lina's fine-tuned model.
+    known_hosts: the inventory (e.g. the backend's KNOWN_HOSTS), so an unknown host is never isolated.
     If actions are proposed, returns status "awaiting_approval" and the actions stay "proposed".
     """
     alert = alert if isinstance(alert, Alert) else Alert.model_validate(alert)
     incident_id = f"INC-{uuid.uuid4().hex[:8]}"
-    graph = build_graph(retriever, checkpointer=_CHECKPOINTER, llm=llm, rag=rag, slm=slm)
+    graph = build_graph(retriever, checkpointer=get_checkpointer(), llm=llm, rag=rag, slm=slm,
+                        known_hosts=known_hosts)
     graph.invoke(IncidentState(alert=alert), _run_config(incident_id))
     return _to_investigation(graph, incident_id)
 
@@ -239,7 +351,7 @@ def resume_investigation(incident_id: str, decisions: dict[str, Decision]) -> In
 
     decisions = {action_id: "approved" | "rejected"}; actions left out are rejected.
     """
-    graph = build_graph(checkpointer=_CHECKPOINTER)
+    graph = build_graph(checkpointer=get_checkpointer())
     snapshot = graph.get_state(_config(incident_id))
     if not snapshot.next:
         raise ValueError(f"{incident_id} is not waiting for approval")
@@ -265,12 +377,13 @@ if __name__ == "__main__":
     print(f"Triage with: {llm.name if llm else 'keyword rules'} | "
           f"Retrieval with: {rag.mode + ' RAG' if rag else 'offline stand-in'} | "
           f"Investigation with: {slm.name if slm else 'skipped'}")
-    paused = run_investigation(demo, llm=llm, rag=rag, slm=slm)
-    print("=== 1. Paused, waiting for the analyst ===")
+    demo_hosts = {"WS-014", "SRV-02", "SRV-09", "DC-01"}  # as in app/backend/inventory.py
+    paused = run_investigation(demo, llm=llm, rag=rag, slm=slm, known_hosts=demo_hosts)
+    print(f"=== 1. Investigation ({paused.status}) ===")
     print(paused.model_dump_json(indent=2))
-    if len(paused.proposed_actions) == 2:
-        block, isolate = paused.proposed_actions
-        done = resume_investigation(paused.incident_id,
-                                    {block.action_id: "approved", isolate.action_id: "rejected"})
+    if paused.status == "awaiting_approval":
+        # the analyst approves the first action; any action left out is rejected (safe default)
+        first = paused.proposed_actions[0].action_id
+        done = resume_investigation(paused.incident_id, {first: "approved"})
         print("=== 2. After the analyst's decision ===")
         print(done.model_dump_json(indent=2))
