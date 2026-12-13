@@ -1,6 +1,7 @@
 .venv/
 .env
 __pycache__/
+*.pycnode_modules/
 *.pyc
 *.egg-info/
 build/
@@ -14,3 +15,5 @@ data/processed/*
 !data/processed/graph/
 data/eval/sft/
 tools/
+node_modules/
+audit.jsonl

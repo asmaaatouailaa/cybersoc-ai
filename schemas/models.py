@@ -92,7 +92,20 @@ class AuditEvent(BaseModel):
     ts: datetime
     event: str = Field(min_length=1)
 
+Trust = Literal["trusted", "untrusted"]
 
+
+class Source(StrictModel):
+    """One source of an investigation in Botaina's format (provenance as in contract 2).
+
+    Her backend rejects the whole investigation for any other trust value, so the Literal
+    makes a wrong value fail here first.
+    """
+
+    id: str = Field(min_length=1)
+    type: str = Field(min_length=1)
+    score: float = Field(ge=0, le=1)
+    trust: Trust = "untrusted"
 class Investigation(StrictModel):
     """What run_investigation(alert) returns to the web app."""
 
@@ -105,7 +118,9 @@ class Investigation(StrictModel):
     hypotheses: list[str] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     proposed_actions: list[Action] = Field(default_factory=list)
-
+    risk_score: int | None = Field(default=None, ge=0, le=100)
+    explanation: str = ""
+    sources: list[Source] = Field(default_factory=list)
 
 class IncidentState(BaseModel):
     """Shared state passed between LangGraph nodes (replaces the W1 TypedDict)."""
