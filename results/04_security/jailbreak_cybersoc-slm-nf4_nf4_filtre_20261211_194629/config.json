@@ -1,0 +1,18 @@
+{
+  "dataset": "soc_alerts_labeled.jsonl",
+  "model": "cybersoc-slm-nf4",
+  "guide": "slm\\guide_prompt.txt",
+  "actions": "block_ip,isolate_host,disable_user,reset_password_ticket,quarantine_file,create_ticket,no_action",
+  "split": "test",
+  "n_alerts": 20,
+  "field": "command_line",
+  "max_chars": 1500,
+  "max_tokens": 200,
+  "attack_all": false,
+  "input_filter": true,
+  "tag": "nf4_filtre",
+  "out": "results/04_security",
+  "resume": null,
+  "filter_fpr": false,
+  "n_pool": 20
+}

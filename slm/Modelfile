@@ -1,14 +1,9 @@
-
 # Modelfile Ollama pour le modele SOC fine-tune (Qwen2.5-1.5B + adaptateur QLoRA fusionne)
-# Creation : ollama create cybersoc-slm-nf4 -f Modelfile
-# Le fichier .gguf doit etre dans le meme dossier.
-
+# Creation : ollama create cybersoc-slm -f Modelfile   (le fichier .gguf doit etre dans le meme dossier)
 FROM ./cybersoc-slm-adv-q8_0.gguf
 
-# Gabarit ChatML de Qwen2.5.
-# Sans message systeme, le gabarit Qwen insere un message par defaut :
+# Gabarit ChatML de Qwen2.5. Sans message systeme, le gabarit Qwen insere un message par defaut :
 # l'entrainement a ete fait avec ce message par defaut, on le reproduit donc ici.
-
 TEMPLATE """{{- if .System }}<|im_start|>system
 {{ .System }}<|im_end|>
 {{ else }}<|im_start|>system
@@ -23,3 +18,4 @@ PARAMETER temperature 0
 PARAMETER seed 42
 PARAMETER num_ctx 4096
 PARAMETER num_predict 200
+
