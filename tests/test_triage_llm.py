@@ -68,7 +68,15 @@ def test_bad_answers_fall_back_to_rules():
 def test_unreachable_ollama_falls_back():
     offline = OllamaLLM(base_url="http://127.0.0.1:9", timeout=3)
     result, source = triage_alert(Alert.model_validate(LOW), offline)
-    assert source == "rules (fallback)" and result.risk_level == "low"
+    # a failed LLM triage is never "low": the alert is investigated, not closed
+    assert source == "rules (fallback)" and result.risk_level == "medium"
+
+
+def test_string_hits_and_reasons_are_turned_into_lists():
+    raw = '{"priority": "P2", "risk_level": "medium", "hits": "regsvr32.exe, /i:http", "reasons": "Remote script"}'
+    result, source = triage_alert(Alert.model_validate(LOW), FakeLLM(raw))
+    assert source == "fake" and result.risk_level == "medium"
+    assert "regsvr32.exe" in result.hits and result.reasons[0] == "Remote script"
 
 
 def test_graph_uses_the_llm():
@@ -85,5 +93,6 @@ if __name__ == "__main__":
     test_fenced_and_badly_cased_answer_is_accepted()
     test_bad_answers_fall_back_to_rules()
     test_unreachable_ollama_falls_back()
+    test_string_hits_and_reasons_are_turned_into_lists()
     test_graph_uses_the_llm()
-    print("triage LLM tests passed (6/6)")
+    print("triage LLM tests passed (7/7)")
