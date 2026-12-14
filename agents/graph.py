@@ -1,6 +1,6 @@
 """LangGraph workflow for CyberSOC AI (W2 #8, W3 #12, W4, W5 #20).
 
-START -> triage -> retrieve -> (low risk? -> END) -> investigate -> response
+START -> triage -> retrieve -> (low risk and no SLM? -> END) -> investigate -> response
       -> (uncertain SLM answer? -> escalate -> END)
       -> validate_action -> human_approval (pause until the analyst decides) -> END
 
@@ -114,8 +114,24 @@ def make_retrieve(retriever: Retriever, rag: RagAgent | None = None):
 
 
 def route_after_retrieve(state: IncidentState) -> str:
-    """Low-risk alerts stop here (no SLM call); the others are investigated."""
+    """Rules-only mode (no SLM): low-risk alerts stop here; the others are investigated."""
     return "end" if state.risk == "low" else "investigate"
+
+
+def make_route_after_retrieve(slm: LLM | None):
+    """With an SLM, every alert is investigated: a "low" triage only sets the priority.
+
+    W6 benchmark (issue #22): the 3B triage model rated two real attacks "low" (CS-0084, an
+    LSASS dump via comsvcs.dll, and CS-0175), which closed them before the fine-tuned SLM could
+    check them. A cheap triage model must not be able to close an alert on its own.
+    """
+    if slm is None:
+        return route_after_retrieve
+
+    def always_investigate(state: IncidentState) -> str:
+        return "investigate"
+
+    return always_investigate
 
 
 ESCALATION_CONFIDENCE = 0.5  # below this the SLM answer is not trusted enough to act (W5)
@@ -252,7 +268,7 @@ def build_graph(retriever: Retriever = offline_retriever, checkpointer=None, llm
     graph.add_node("validate_action", validate_action)
     graph.add_edge(START, "triage")
     graph.add_edge("triage", "retrieve")
-    graph.add_conditional_edges("retrieve", route_after_retrieve,
+    graph.add_conditional_edges("retrieve", make_route_after_retrieve(slm),
                                 {"investigate": "investigate", "end": END})
     graph.add_edge("investigate", "response")
     graph.add_conditional_edges("response", route_after_response,

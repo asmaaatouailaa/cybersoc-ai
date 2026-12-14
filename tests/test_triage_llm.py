@@ -5,10 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agents.graph import run_investigation  # noqa: E402
+from agents.graph import make_route_after_retrieve, run_investigation  # noqa: E402
 from agents.llm import OllamaLLM  # noqa: E402
 from agents.triage_llm import load_prompt, render_prompt, triage_alert  # noqa: E402
-from schemas.models import Alert  # noqa: E402
+from schemas.models import Alert, IncidentState  # noqa: E402
 
 HIGH = {
     "alert_id": "A-001", "timestamp": "2026-12-01T10:02:11Z", "source": "sigma",
@@ -87,6 +87,13 @@ def test_graph_uses_the_llm():
     assert low.status == "closed" and low.proposed_actions == []
 
 
+def test_low_triage_is_still_investigated_with_an_slm():
+    state = IncidentState(alert=Alert.model_validate(LOW), risk="low")
+    assert make_route_after_retrieve(None)(state) == "end"  # rules only: closed as before
+    # with an SLM, a "low" triage cannot close the alert on its own (W6, CS-0084)
+    assert make_route_after_retrieve(FakeLLM("{}"))(state) == "investigate"
+
+
 if __name__ == "__main__":
     test_prompt_renders_alert_fields()
     test_good_answer_is_validated_and_corrected()
@@ -95,4 +102,5 @@ if __name__ == "__main__":
     test_unreachable_ollama_falls_back()
     test_string_hits_and_reasons_are_turned_into_lists()
     test_graph_uses_the_llm()
-    print("triage LLM tests passed (7/7)")
+    test_low_triage_is_still_investigated_with_an_slm()
+    print("triage LLM tests passed (8/8)")
