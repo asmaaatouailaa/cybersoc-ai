@@ -30,8 +30,10 @@ class OllamaLLM:
         self.timeout = timeout
         self.temperature = temperature
         self.name = f"ollama/{self.model}"
+        self.last_usage: dict = {}  # tokens of the last call (W6 token cost)
 
     def chat(self, system: str, user: str) -> str:
+        self.last_usage = {}  # reset, so a failed call never reuses the previous call's tokens
         # An empty system prompt is left out on purpose: the Modelfile then inserts Qwen's
         # default system message, which is the setup cybersoc-slm-nf4 was fine-tuned with.
         messages = [{"role": "user", "content": user}]
@@ -51,6 +53,8 @@ class OllamaLLM:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 body = json.loads(response.read().decode("utf-8"))
+            self.last_usage = {"prompt_tokens": body.get("prompt_eval_count", 0),
+                               "completion_tokens": body.get("eval_count", 0)}
             return body["message"]["content"]
         except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError,
                 KeyError, TypeError) as exc:
