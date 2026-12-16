@@ -1,0 +1,7 @@
+{
+  "model": "cybersoc-slm-adv",
+  "triage_model": "qwen2.5:3b",
+  "rag": false,
+  "n_alerts": 60,
+  "dataset": "data\\eval\\soc_alerts_labeled.jsonl"
+}
