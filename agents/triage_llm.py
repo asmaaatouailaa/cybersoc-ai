@@ -66,6 +66,11 @@ def parse_triage(raw: str, alert: Alert) -> TriageResult:
         data["priority"] = data["priority"].strip().upper()
     data["alert_id"] = alert.alert_id          # never trust the model for this
     data["external_dst"] = is_external(alert)  # computed from the alert, not guessed
+    # Small models often answer "a, b" instead of ["a", "b"]: turn such strings into lists
+    if isinstance(data.get("hits"), str):
+        data["hits"] = [h.strip() for h in data["hits"].split(",") if h.strip()]
+    if isinstance(data.get("reasons"), str):
+        data["reasons"] = [data["reasons"].strip()]
     return TriageResult.model_validate(data)
 
 
@@ -100,6 +105,8 @@ def triage_alert(alert: Alert, llm: LLM | None = None) -> tuple[TriageResult, st
         return apply_guard(parse_triage(llm.chat(system, user), alert), findings), llm.name
     except (LLMError, ValueError, ValidationError) as exc:
         result = rule_based_triage(alert)
-        note = f"LLM fallback ({type(exc).__name__})"
-        result = result.model_copy(update={"reasons": [*result.reasons, note]})
+        update = {"reasons": [*result.reasons, f"LLM fallback ({type(exc).__name__})"]}
+        if result.risk_level == "low":  # the LLM failed: "no keyword" is no proof the alert is benign
+            update.update(risk_level="medium", priority=PRIORITY["medium"])
+        result = result.model_copy(update=update)
         return apply_guard(result, findings), "rules (fallback)"

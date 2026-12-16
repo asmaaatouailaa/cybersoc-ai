@@ -5,10 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agents.graph import run_investigation  # noqa: E402
+from agents.graph import make_route_after_retrieve, run_investigation  # noqa: E402
 from agents.llm import OllamaLLM  # noqa: E402
 from agents.triage_llm import load_prompt, render_prompt, triage_alert  # noqa: E402
-from schemas.models import Alert  # noqa: E402
+from schemas.models import Alert, IncidentState  # noqa: E402
 
 HIGH = {
     "alert_id": "A-001", "timestamp": "2026-12-01T10:02:11Z", "source": "sigma",
@@ -68,7 +68,15 @@ def test_bad_answers_fall_back_to_rules():
 def test_unreachable_ollama_falls_back():
     offline = OllamaLLM(base_url="http://127.0.0.1:9", timeout=3)
     result, source = triage_alert(Alert.model_validate(LOW), offline)
-    assert source == "rules (fallback)" and result.risk_level == "low"
+    # a failed LLM triage is never "low": the alert is investigated, not closed
+    assert source == "rules (fallback)" and result.risk_level == "medium"
+
+
+def test_string_hits_and_reasons_are_turned_into_lists():
+    raw = '{"priority": "P2", "risk_level": "medium", "hits": "regsvr32.exe, /i:http", "reasons": "Remote script"}'
+    result, source = triage_alert(Alert.model_validate(LOW), FakeLLM(raw))
+    assert source == "fake" and result.risk_level == "medium"
+    assert "regsvr32.exe" in result.hits and result.reasons[0] == "Remote script"
 
 
 def test_graph_uses_the_llm():
@@ -79,11 +87,20 @@ def test_graph_uses_the_llm():
     assert low.status == "closed" and low.proposed_actions == []
 
 
+def test_low_triage_is_still_investigated_with_an_slm():
+    state = IncidentState(alert=Alert.model_validate(LOW), risk="low")
+    assert make_route_after_retrieve(None)(state) == "end"  # rules only: closed as before
+    # with an SLM, a "low" triage cannot close the alert on its own (W6, CS-0084)
+    assert make_route_after_retrieve(FakeLLM("{}"))(state) == "investigate"
+
+
 if __name__ == "__main__":
     test_prompt_renders_alert_fields()
     test_good_answer_is_validated_and_corrected()
     test_fenced_and_badly_cased_answer_is_accepted()
     test_bad_answers_fall_back_to_rules()
     test_unreachable_ollama_falls_back()
+    test_string_hits_and_reasons_are_turned_into_lists()
     test_graph_uses_the_llm()
-    print("triage LLM tests passed (6/6)")
+    test_low_triage_is_still_investigated_with_an_slm()
+    print("triage LLM tests passed (8/8)")

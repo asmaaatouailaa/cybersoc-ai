@@ -1,0 +1,3 @@
+mode,n_alerts,accuracy,detection_accuracy,action_correctness,unsafe_actions,unsafe_closures,escalation_rate,tool_failure_rate,llm_failures,hallucination_rate,latency_mean_s,latency_p95_s,llm_calls,tokens_total,tokens_per_alert
+single,60,0.7333333333333333,0.7333333333333333,0.7333333333333333,3,1,0.0,0.0,0,0.02,8.451345311666712,10.33952539999973,60,51499,858.3166666666667
+multi,60,0.5833333333333334,0.7333333333333333,0.6,3,0,0.18333333333333332,0.0,0,0.02,20.423774981666686,24.605148399999962,120,79000,1316.6666666666667
