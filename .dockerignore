@@ -1,0 +1,9 @@
+.git
+.env
+**/.venv
+**/node_modules
+**/__pycache__
+**/audit.jsonl
+data/raw
+data/interim
+results
