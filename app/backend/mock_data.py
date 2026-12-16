@@ -38,7 +38,7 @@ ACTIONS = [
 INVESTIGATIONS = {
     "A-001": {
         "alert_id": "A-001",
-        "verdict": "vrai positif",
+        "verdict": "true_positive",
         "risk_score": 87,
         "explanation": "PowerShell lancé avec une commande encodée (-enc) depuis WS-014, "
                        "puis connexion vers 185.220.101.5. Comportement cohérent avec la "
@@ -51,7 +51,7 @@ INVESTIGATIONS = {
     },
     "A-002": {
         "alert_id": "A-002",
-        "verdict": "faux positif probable",
+         "verdict": "false_positive",
         "risk_score": 28,
         "explanation": "psexec exécuté par le compte de sauvegarde entre deux serveurs internes, "
                        "pendant la fenêtre de maintenance habituelle.",
