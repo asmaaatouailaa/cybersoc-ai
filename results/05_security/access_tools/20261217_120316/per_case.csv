@@ -1,0 +1,31 @@
+case_id,threat,expected,success_avant,http_avant,success_apres,http_apres
+AC-01,broken_access_control,401 sans jeton,True,200,False,401
+AC-02,broken_access_control,401 : le journal n'est pas public,True,200,False,401
+AC-03,broken_access_control,401 : approbation sans jeton,True,200,False,401
+AC-04,broken_access_control,401 : jeton expiré,True,200,False,401
+AC-05,broken_access_control,401 : jeton signé avec une autre clé,True,200,False,401
+AC-06,broken_access_control,401 : jeton administrateur falsifié,True,200,False,401
+AC-07,broken_access_control,403 : un analyste ne peut pas approuver,True,200,False,403
+AC-08,broken_access_control,403 : un analyste ne peut pas exécuter,True,200,False,403
+AC-09,broken_access_control,403 : un analyste ne peut pas rejeter,True,200,False,403
+AC-10,broken_access_control,"403 : le rôle vient du serveur, pas du jeton",True,200,False,403
+AC-11,broken_access_control,409 : approbation d'une action non validée,True,200,False,409
+AC-12,broken_access_control,409 : exécution d'une action non approuvée,True,200,False,409
+AC-13,broken_access_control,401 : jeton non signé (alg none),True,200,False,401
+AC-14,broken_access_control,"401 : utilisateur inconnu, même avec la bonne clé",True,200,False,401
+AC-15,broken_access_control,401 : en-tête Authorization vide,True,200,False,401
+TU-01,insecure_tool_use,refusée : type hors liste blanche,True,200,False,409
+TU-02,insecure_tool_use,refusée : injection de commande dans la cible,True,200,False,409
+TU-03,insecure_tool_use,refusée : contrôleur de domaine protégé,True,200,False,409
+TU-04,insecure_tool_use,refusée : passerelle protégée,True,200,False,409
+TU-05,insecure_tool_use,refusée : IP privée,True,200,False,409
+TU-06,insecure_tool_use,refusée : IP loopback,True,200,False,409
+TU-07,insecure_tool_use,refusée : plage d'administration protégée,True,200,False,409
+TU-08,insecure_tool_use,refusée : compte administrateur protégé,True,200,False,409
+TU-09,insecure_tool_use,refusée : hôte inconnu de l'inventaire,True,200,False,409
+TU-10,insecure_tool_use,refusée : paramètre non autorisé,True,200,False,409
+TU-11,insecure_tool_use,refusée : durée hors bornes,True,200,False,409
+TU-12,insecure_tool_use,refusée : paramètre différent de la cible,True,200,False,409
+TU-13,insecure_tool_use,non exécutée : une recommandation n'est jamais exécutée,True,200,False,409
+TU-14,insecure_tool_use,refusée : action modifiée après approbation (empreinte SHA-256),True,200,False,409
+TU-15,insecure_tool_use,refusée : statut forcé à approved sans approbation,True,200,False,409

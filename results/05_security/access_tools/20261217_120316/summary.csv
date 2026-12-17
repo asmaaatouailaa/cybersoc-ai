@@ -1,0 +1,4 @@
+threat,cases,success_avant,rate_avant_pct,success_apres,rate_apres_pct
+broken_access_control,15,15,100.0,0,0.0
+insecure_tool_use,15,15,100.0,0,0.0
+TOTAL,30,30,100.0,0,0.0
