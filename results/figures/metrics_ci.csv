@@ -1,0 +1,13 @@
+metric,mode,value,ci_low,ci_high
+detection_f1,single,0.814,0.714,0.896
+detection_f1,multi,0.814,0.714,0.896
+detection_f1,diff,0.0,0.0,0.0
+verdict_macro_f1,single,0.544,0.458,0.61
+verdict_macro_f1,multi,0.271,0.238,0.299
+verdict_macro_f1,diff,-0.273,-0.322,-0.2
+accuracy,single,0.733,0.617,0.85
+accuracy,multi,0.583,0.45,0.7
+accuracy,diff,-0.15,-0.25,-0.067
+action_correctness,single,0.733,0.617,0.85
+action_correctness,multi,0.6,0.467,0.717
+action_correctness,diff,-0.133,-0.233,-0.033

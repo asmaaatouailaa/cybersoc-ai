@@ -1,7 +1,7 @@
 .RECIPEPREFIX := >
 PYTHON ?= python
 
-.PHONY: setup demo lint lint-all test data kg kg-check eval
+.PHONY: setup demo lint lint-all test data kg kg-check eval figures
 
 ## Install the project + dev tools (pytest, ruff)
 setup:
@@ -35,7 +35,12 @@ kg:
 kg-check:
 >$(PYTHON) src/cybersoc/rag/retriever.py --check
 
-## Eval: precompute contexts for the 400 alerts x 4 modes (E3), then score retrieval
+## Eval: precompute contexts for the 400 alerts x 4 modes (E3), score retrieval, then build the figures
 eval:
 >$(PYTHON) scripts/eval/precompute_contexts.py
 >$(PYTHON) scripts/eval/eval_retrieval.py
+>$(PYTHON) scripts/eval/report_figures.py
+
+## Figures: bootstrap CIs, determinism check and figures from the committed agent results
+figures:
+>$(PYTHON) scripts/eval/report_figures.py
