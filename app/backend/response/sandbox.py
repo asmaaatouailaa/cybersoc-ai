@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from audit import log_event
-from response.validate import validate_action
+from response.validate import validate_action, RECOMMENDATION_ONLY
 
 
 def execute_sandbox(action: dict) -> dict:
@@ -18,6 +18,11 @@ def execute_sandbox(action: dict) -> dict:
         log_event("sandbox_refused", action_id=aid, reason="not_approved",
                   status=action.get("status"))
         return {"status": "rejected", "log": "Refusé : action non approuvée"}
+        # 1b. Les recommandations ne sont jamais exécutées
+    if action["type"] in RECOMMENDATION_ONLY:
+        log_event("sandbox_refused", action_id=aid, reason="recommendation_only",
+                  type=action["type"])
+        return {"status": "rejected", "log": "Recommandation seulement : non exécutable"}
 
     # 3. Simulation
     log = (f"[SANDBOX] {datetime.now(timezone.utc).isoformat()} "

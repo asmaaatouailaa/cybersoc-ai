@@ -3,6 +3,19 @@ import { api } from "./api";
 import type { Alert, KG, InvestigationData } from "./api";
 import Graph from "./Graph";
 
+// Verdicts de l'agent : libellé affiché et couleur
+const VERDICTS: Record<string, { label: string; color: string }> = {
+  true_positive:  { label: "Vrai positif",           color: "#cc3333" },
+  false_positive: { label: "Faux positif",           color: "#2e9e5b" },
+  benign:         { label: "Bénin",                  color: "#2e9e5b" },
+  needs_review:   { label: "Revue manuelle requise", color: "#e08a1e" },
+};
+
+function verdictInfo(v: string) {
+  // Valeur inconnue : on l'affiche telle quelle, en gris (jamais interprétée)
+  return VERDICTS[v] ?? { label: v, color: "#888" };
+}
+
 function riskColor(score: number) {
   if (score < 35) return "#2e9e5b";
   if (score < 70) return "#e08a1e";
@@ -25,6 +38,8 @@ export default function Investigation({ alertId }: { alertId: string }) {
   if (error) return <p style={{ color: "crimson" }}>{error}</p>;
   if (!alert) return <p>Chargement…</p>;
 
+  const v = inv ? verdictInfo(inv.verdict) : null;
+
   return (
     <div>
       <h2>Investigation {alert.alert_id} : {alert.rule_title}</h2>
@@ -37,9 +52,14 @@ export default function Investigation({ alertId }: { alertId: string }) {
 
       <h3>Analyse</h3>
       {invError && <p>Aucune investigation disponible ({invError}).</p>}
-      {inv && (
+      {inv && v && (
         <div>
-          <p>Verdict : <b>{inv.verdict}</b></p>
+          <p>Verdict : <b style={{ color: v.color }}>{v.label}</b></p>
+          {inv.verdict === "needs_review" && (
+            <p style={{ color: "#e08a1e" }}>
+              Le modèle n'est pas sûr : un analyste doit examiner cette alerte. Elle n'est jamais fermée automatiquement.
+            </p>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span>Score de risque :</span>
             <div style={{ width: 200, height: 12, background: "#444", borderRadius: 6 }}>
@@ -49,7 +69,6 @@ export default function Investigation({ alertId }: { alertId: string }) {
             <b>{inv.risk_score}/100</b>
           </div>
           <p>{inv.explanation}</p>
-
           <h4>Sources citées</h4>
           <ul>
             {inv.sources.map(s => (
