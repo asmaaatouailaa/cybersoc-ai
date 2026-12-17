@@ -21,8 +21,10 @@ def headers(user):
 @pytest.fixture(autouse=True)
 def reset_actions():
     saved = copy.deepcopy(mock_data.ACTIONS)
+    main.APPROVALS.clear()
     yield
     mock_data.ACTIONS[:] = saved
+    main.APPROVALS.clear()
 
 
 def test_full_flow():
@@ -76,3 +78,19 @@ def test_investigation_route():
     r = client.get("/investigations/A-001", headers=h)
     assert r.status_code == 200 and "risk_score" in r.json()
     assert client.get("/investigations/A-999", headers=h).status_code == 404    
+def test_action_modified_after_approval_is_refused():
+    h = headers("approbateur1")
+    client.post("/actions/ACT-1/validate", headers=h)
+    client.post("/actions/ACT-1/approve", headers=h)
+    for a in mock_data.ACTIONS:
+        if a["action_id"] == "ACT-1":
+            a["target"] = "SRV-02"
+    assert client.post("/actions/ACT-1/execute", headers=h).status_code == 409
+    assert mock_data.ACTIONS[0]["status"] == "approved"      # pas exécutée
+
+def test_forced_approved_status_without_approval_is_refused():
+    h = headers("approbateur1")
+    for a in mock_data.ACTIONS:
+        if a["action_id"] == "ACT-1":
+            a["status"] = "approved"                          # contournement : statut forcé
+    assert client.post("/actions/ACT-1/execute", headers=h).status_code == 409

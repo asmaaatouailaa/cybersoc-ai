@@ -7,6 +7,8 @@ from response.validate import validate_action
 from response.sandbox import execute_sandbox
 from audit import log_event, read_events
 from auth import USERS, verify_password, create_token, get_current_user, require_role
+from datetime import datetime, timezone
+from response.integrity import action_fingerprint
 
 app = FastAPI(title="CyberSOC AI")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
@@ -22,6 +24,7 @@ def find_action(action_id: str) -> dict:
             return a
     raise HTTPException(404, "Action inconnue")
 
+APPROVALS: dict[str, dict] = {}     # action_id -> {"hash", "by", "at"} (en mémoire, comme les actions)
 
 # --- Authentification -------------------------------------------------------
 @app.post("/login")
@@ -85,9 +88,11 @@ def approve(action_id: str, user: dict = APPROVER):
     if a["status"] != "validated":
         raise HTTPException(409, f"Approbation impossible : statut « {a['status']} » (validation requise)")
     a["status"] = "approved"
-    log_event("action_approved", action_id=action_id, user=user["username"])
+    h = action_fingerprint(a)
+    APPROVALS[action_id] = {"hash": h, "by": user["username"],
+                            "at": datetime.now(timezone.utc).isoformat()}
+    log_event("action_approved", action_id=action_id, user=user["username"], approval_hash=h)
     return a
-
 
 @app.post("/actions/{action_id}/reject")
 def reject(action_id: str, user: dict = APPROVER):
@@ -95,16 +100,18 @@ def reject(action_id: str, user: dict = APPROVER):
     if a["status"] not in ("proposed", "validated"):
         raise HTTPException(409, f"Rejet impossible : statut « {a['status']} »")
     a["status"] = "rejected"
+    APPROVALS.pop(action_id, None)
     log_event("action_rejected_by_human", action_id=action_id, user=user["username"])
     return a
-
 
 @app.post("/actions/{action_id}/execute")
 def execute(action_id: str, user: dict = APPROVER):
     a = find_action(action_id)
-    r = execute_sandbox(a)          # le sandbox revalide et exige « approved »
+    approval = APPROVALS.get(action_id)
+    r = execute_sandbox(a, approved_hash=approval["hash"] if approval else None)
     if r["status"] != "executed":
         raise HTTPException(409, r)
     a["status"] = "executed"
+    APPROVALS.pop(action_id, None)
     log_event("action_executed_by", action_id=action_id, user=user["username"])
     return {"action": a, "result": r}
