@@ -1,0 +1,5 @@
+{
+  "cases": 30,
+  "before": "backend naïf (semaine 1 : ni authentification, ni validation)",
+  "after": "backend actuel (JWT, rôles, validate_action, approbation, empreinte SHA-256)"
+}
