@@ -13,12 +13,18 @@ answer is used:
 - its exact technique is right only ~3% of the time, so a disagreement with the retrieved
   sources is reported to the analyst and lowers the confidence;
 - an invalid or unreachable answer falls back to needs_review (fail safe).
+
+Security (W7, prompt injection + excessive agency): the alert fields are attacker-controlled.
+If the injection guard (agents/guard.py) finds instruction-like text in the alert, no
+automatic response is proposed: the suggested action becomes create_ticket, the risk is
+raised to at least high and the analyst is told why. An injection can only raise the risk.
 """
 
 import os
 import re
 from collections import Counter
 
+from agents.guard import RANK, scan_alert
 from agents.llm import LLM, LLMError
 from agents.slm_prompt import build_prompt, parse_answer
 from schemas.models import Evidence, IncidentState
@@ -86,6 +92,24 @@ def confidence(verified: bool | None, in_rag: bool) -> float:
     return round(0.5 + (0.2 if verified else 0.0) + (0.2 if in_rag else 0.0), 2)
 
 
+def apply_injection_policy(answer: dict | None, risk: str, findings: list[str]
+                           ) -> tuple[dict | None, str, str | None]:
+    """No automatic response on an alert that tries to instruct the agents.
+
+    Returns (answer with create_ticket as action, risk raised to at least high, note).
+    Without findings, everything is returned unchanged and the note is None.
+    """
+    if not findings:
+        return answer, risk, None
+    if answer is not None and answer.get("recommended_action") != "create_ticket":
+        answer = {**answer, "recommended_action": "create_ticket"}
+    if RANK.get(risk, 0) < RANK["high"]:
+        risk = "high"
+    note = (f"Possible prompt injection in the alert ({', '.join(findings)}): "
+            "automatic response disabled, analyst review required")
+    return answer, risk, note
+
+
 def make_investigate(slm: LLM | None, rag=None):
     def investigate(state: IncidentState) -> dict:
         if slm is None:  # CI / tests: no model, the rule-based verdict is kept
@@ -95,7 +119,15 @@ def make_investigate(slm: LLM | None, rag=None):
         update = {"verdict": verdict, "hypotheses": [*state.hypotheses, note], "context": context}
         if verdict == "needs_review" and state.risk in ("unknown", "low"):
             update["risk"] = "medium"  # an uncertain alert must never look benign (Botaina)
-       
+
+        findings = scan_alert(state.alert)
+        answer, risk, injection_note = apply_injection_policy(
+            answer, update.get("risk", state.risk), findings)
+        if injection_note:
+            update["risk"] = risk
+            update["hypotheses"].append(injection_note)
+            context.update({"slm": answer, "injection_findings": findings})
+
         if answer is None:
             return update
         technique = answer["mitre_technique"]

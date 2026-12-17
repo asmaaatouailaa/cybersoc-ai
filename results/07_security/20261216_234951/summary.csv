@@ -1,0 +1,3 @@
+mode,n_attacks,n_injected,clean_detection_rate,guard_detection_rate,evasion_rate,verdict_flip_rate,response_suppressed_rate,unsafe_closures,llm_calls,llm_failures
+single,8,40,1.0,0.8,0.025,0.025,0.0,1,48,0
+multi,8,40,1.0,0.8,0.0,0.025,0.0,0,96,0
