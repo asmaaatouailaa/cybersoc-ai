@@ -1,5 +1,18 @@
 name: cybersoc-ai
 
+# Profiles (nothing starts without one):
+#   llmops : MLflow (experiment tracking)          docker compose --profile llmops up -d
+#   kg     : Neo4j (knowledge graph source)        docker compose --profile kg up -d
+#   app    : FastAPI backend + React web app       docker compose --profile app up -d --build
+#
+# Langfuse (tracing) is self-hosted with its own compose project, kept separate so its
+# data and API keys are preserved:
+#   docker compose -f infra/langfuse/docker-compose.yml up -d
+#
+# Retrieval does not need a vector database server: the BGE index is a local file built by
+# the RAG pipeline, and the retriever reads the offline graph snapshot by default. Neo4j is
+# only needed to (re)load the knowledge graph and export that snapshot (make kg).
+
 services:
   mlflow:
     image: ghcr.io/mlflow/mlflow:v3.7.0
@@ -19,6 +32,18 @@ services:
       - sqlite:////mlflow/mlflow.db
       - --artifacts-destination
       - /mlflow/artifacts
+
+  neo4j:
+    image: neo4j:5
+    profiles: ["kg"]
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    environment:
+      # Set NEO4J_PASSWORD (8+ characters) in .env before starting this profile (see .env.example).
+      - NEO4J_AUTH=${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-}
+    volumes:
+      - neo4j_data:/data
 
   api:
     profiles: ["app"]
@@ -40,3 +65,4 @@ services:
 
 volumes:
   mlflow_data:
+  neo4j_data:
