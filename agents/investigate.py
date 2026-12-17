@@ -9,6 +9,7 @@ answer is used:
 - it never predicts false_positive, so its answer never closes an alert: anything other
   than true_positive becomes needs_review;
 - its severity is unreliable (accuracy 0.45), so the risk level stays computed by code;
+  a confirmed true positive is never below medium, whatever the triage said;
 - it invents some ATT&CK IDs, so a technique unknown to the graph is dropped;
 - its exact technique is right only ~3% of the time, so a disagreement with the retrieved
   sources is reported to the analyst and lowers the confidence;
@@ -119,6 +120,10 @@ def make_investigate(slm: LLM | None, rag=None):
         update = {"verdict": verdict, "hypotheses": [*state.hypotheses, note], "context": context}
         if verdict == "needs_review" and state.risk in ("unknown", "low"):
             update["risk"] = "medium"  # an uncertain alert must never look benign (Botaina)
+        elif verdict == "true_positive" and state.risk in ("unknown", "low"):
+            # A true positive is never below medium (team rule, actions.risk_from_verdict). The
+            # triage risk is only a first guess: the 3B model rated an LSASS dump "low" (CS-0084).
+            update["risk"] = "medium"
 
         findings = scan_alert(state.alert)
         answer, risk, injection_note = apply_injection_policy(
