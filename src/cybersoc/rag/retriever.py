@@ -23,6 +23,10 @@ Check the live graph:  python src/cybersoc/rag/retriever.py --check
 import argparse, gzip, json, os, re, time
 from pathlib import Path
 import numpy as np
+try:
+    from .kb_guard import verify_index
+except ImportError:
+    from cybersoc.rag.kb_guard import verify_index
 
 ROOT = Path(__file__).resolve().parents[3]            # repo root, so it works from any folder
 INDEX = ROOT / "data/processed/vector"
@@ -137,6 +141,10 @@ class SnapshotGraph:
 class Retriever:
     def __init__(self, index_dir=INDEX, embedder=None, driver=None, graph="auto", snapshot=SNAPSHOT):
         index_dir = Path(index_dir)
+                # the real index must have integrity.json; small test indexes may go without it
+        check = verify_index(index_dir, require_file=(index_dir.resolve() == Path(INDEX).resolve()))
+        if not check["ok"]:
+            raise RuntimeError("knowledge base integrity check failed: " + str(check["problems"][:3]))
         self.chunks = [json.loads(l) for l in open(index_dir / "chunks.jsonl", encoding="utf-8")]
         self.vectors = np.load(index_dir / "vectors.npy")
         assert len(self.chunks) == len(self.vectors), "index files do not match, rebuild the index"
