@@ -1,0 +1,2 @@
+mode,n,accuracy,verdict_3class_acc,recall,recall_false_positive,recall_benign,invalid_rate,technique_exact_acc,technique_parent_acc,severity_acc,action_acc,hallucinated_id_rate,empty_contexts,prompts_too_long,max_prompt_tokens
+vector,60,0.6,0.6,0.9722222222222222,0.0,0.08333333333333333,0.0,0.2,0.2833333333333333,0.3333333333333333,0.5833333333333334,,0,0,1776
