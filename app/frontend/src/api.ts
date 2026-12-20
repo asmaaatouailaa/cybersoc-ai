@@ -19,6 +19,7 @@ export type ActionItem = {
 export type InvestigationData = {
   alert_id: string; verdict: string; risk_score: number;
   explanation: string; sources: Source[];
+  incident_id?: string; status?: string; risk_level?: string;
 };
 
 let token: string | null = sessionStorage.getItem("token");

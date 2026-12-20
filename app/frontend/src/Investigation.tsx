@@ -28,12 +28,26 @@ export default function Investigation({ alertId }: { alertId: string }) {
   const [inv, setInv] = useState<InvestigationData | null>(null);
   const [error, setError] = useState("");
   const [invError, setInvError] = useState("");
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
+    setInv(null);
+    setInvError("");
     api<Alert>(`/alerts/${alertId}`).then(setAlert).catch(e => setError(e.message));
     api<KG>(`/kg/${alertId}`).then(setKg).catch(() => {});
     api<InvestigationData>(`/investigations/${alertId}`).then(setInv).catch(e => setInvError(e.message));
   }, [alertId]);
+
+  // Lance l'agent sur cette alerte, puis recharge le résultat.
+  // Les actions proposées apparaissent dans l'onglet Approbations.
+  const investigate = () => {
+    setRunning(true);
+    setInvError("");
+    api(`/alerts/${alertId}/investigate`, { method: "POST" })
+      .then(() => api<InvestigationData>(`/investigations/${alertId}`).then(setInv))
+      .catch(e => setInvError(e.message))
+      .finally(() => setRunning(false));
+  };
 
   if (error) return <p style={{ color: "crimson" }}>{error}</p>;
   if (!alert) return <p>Chargement…</p>;
@@ -51,9 +65,19 @@ export default function Investigation({ alertId }: { alertId: string }) {
       <p>Commande : <code>{alert.command_line}</code></p>
 
       <h3>Analyse</h3>
-      {invError && <p>Aucune investigation disponible ({invError}).</p>}
+      <button onClick={investigate} disabled={running}>
+        {running ? "Investigation en cours… (jusqu'à 60 s avec le modèle)" : "Investiguer"}
+      </button>
+      {invError && <p style={{ color: "crimson" }}>{invError}</p>}
+
       {inv && v && (
         <div>
+          {inv.incident_id && (
+            <p>
+              Incident : <code>{inv.incident_id}</code>
+              {inv.status ? ` · statut : ${inv.status}` : ""}
+            </p>
+          )}
           <p>Verdict : <b style={{ color: v.color }}>{v.label}</b></p>
           {inv.verdict === "needs_review" && (
             <p style={{ color: "#e08a1e" }}>
