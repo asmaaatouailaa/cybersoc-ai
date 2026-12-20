@@ -9,6 +9,10 @@ audit.AUDIT_FILE = pathlib.Path(tempfile.gettempdir()) / "audit_investigate_test
 import main
 import mock_data
 from auth import create_token, USERS
+import io
+import json as _json
+import urllib.error
+
 
 client = TestClient(main.app)
 
@@ -185,6 +189,7 @@ def test_duplicate_id_inside_one_incident_is_dropped(monkeypatch, isolate):
 
 def test_bridge_filters_alert_and_passes_inventory(monkeypatch):
     import agent_bridge
+    monkeypatch.delenv("AGENT_MODE", raising=False)      # le test ne doit pas dépendre de ta session
     seen = {}
 
     class FakeGraph:
@@ -199,3 +204,35 @@ def test_bridge_filters_alert_and_passes_inventory(monkeypatch):
     assert agent_bridge.start_investigation({**main.ALERTS[0], "label": "true_positive"}) == "ok"
     assert "label" not in seen["alert"]                    # jamais d'étiquette vers l'agent
     assert {"WS-014", "DC-01"} <= seen["kw"]["known_hosts"]
+
+def _fake_tags(monkeypatch, names=None, error=None):
+    import agent_bridge
+
+    def fake_urlopen(url, timeout=0):
+        if error:
+            raise error
+        return io.BytesIO(_json.dumps({"models": [{"name": n} for n in (names or [])]}).encode())
+
+    monkeypatch.setattr(agent_bridge.urllib.request, "urlopen", fake_urlopen)
+
+
+def test_check_model_missing_is_refused(monkeypatch):
+    import agent_bridge
+    _fake_tags(monkeypatch, names=["qwen2.5:7b"])
+    with pytest.raises(agent_bridge.AgentUnavailable, match="absent d'Ollama"):
+        agent_bridge._check_model("cybersoc-slm-adv")
+
+
+def test_check_model_present_is_accepted(monkeypatch):
+    import agent_bridge
+    _fake_tags(monkeypatch, names=["cybersoc-slm-adv:latest"])
+    agent_bridge._check_model("cybersoc-slm-adv")            # ne lève pas
+    _fake_tags(monkeypatch, names=["cybersoc-slm-nf4"])
+    agent_bridge._check_model("cybersoc-slm-nf4")
+
+
+def test_check_model_ollama_unreachable(monkeypatch):
+    import agent_bridge
+    _fake_tags(monkeypatch, error=urllib.error.URLError("connection refused"))
+    with pytest.raises(agent_bridge.AgentUnavailable, match="injoignable"):
+        agent_bridge._check_model("cybersoc-slm-adv")
