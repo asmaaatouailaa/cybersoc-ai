@@ -53,7 +53,11 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     env_file: .env
-
+    environment:
+      - AGENT_MODE=${AGENT_MODE:-rules}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   web:
     profiles: ["app"]
     build: ./app/frontend
