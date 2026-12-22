@@ -60,6 +60,17 @@ def _agent_kwargs() -> dict:
     return {"slm": OllamaLLM(SLM_MODEL), "rag": RagAgent()}
 
 
+def injection_findings(alert: dict) -> list[str]:
+    """Détection d'injection de prompt avec la garde de l'agent (agents/guard.py), pour la défense en profondeur."""
+    try:
+        from agents.guard import scan_alert
+        from schemas.models import Alert
+    except ImportError:
+        return []
+    payload = {k: alert.get(k) for k in ALERT_KEYS if alert.get(k) is not None}
+    return list(scan_alert(Alert.model_validate(payload)))
+
+
 def start_investigation(alert: dict):
     g = _graph()
     payload = {k: alert.get(k) for k in ALERT_KEYS if alert.get(k) is not None}

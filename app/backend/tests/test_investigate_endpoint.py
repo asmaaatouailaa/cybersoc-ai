@@ -33,10 +33,11 @@ class FakeInvestigation:
 def fake_investigation(actions, verdict="true_positive", incident_id="INC-0000abcd"):
     return FakeInvestigation(
         incident_id=incident_id, alert_id="A-001", status="awaiting_approval", verdict=verdict,
-        risk_level="high", risk_score=87, explanation="PowerShell encodé vers une IP externe.",
+        risk_level="high", risk_score=87, hypotheses=["Commande encodée", "x" * 500],
+        evidence=[{"source": "technique", "ref_id": "T1059.001", "text": "y" * 500, "score": 0.9}], explanation="PowerShell encodé vers une IP externe.",
         sources=[{"id": "T1059.001", "type": "mitre_attack", "score": 0.9, "trust": "trusted"}],
-        proposed_actions=actions, recommendations=[{"type": "create_ticket", "target": "A-001"}])
-
+        proposed_actions=actions,
+        recommendations=[{"type": "create_ticket", "target": "A-001", "justification": "z" * 500}])
 
 GOOD_ACTION = {"action_id": "ACT-A1", "type": "isolate_host", "target": "WS-014", "params": {"host": "WS-014"},
                "justification": "agent", "risk_level": "high", "status": "proposed",
@@ -52,6 +53,7 @@ def isolate(monkeypatch):
     saved_actions = copy.deepcopy(mock_data.ACTIONS)
     saved_inv = copy.deepcopy(mock_data.INVESTIGATIONS)
     main.APPROVALS.clear(); main.INCIDENTS.clear()
+    monkeypatch.setattr(main, "injection_findings", lambda alert: [])       # par défaut : aucune injection
     calls = {"start": [], "resume": []}
     monkeypatch.setattr(main, "resume_investigation",
                         lambda iid, decisions: calls["resume"].append((iid, decisions)) or FakeInvestigation(status="closed"))
@@ -236,3 +238,54 @@ def test_check_model_ollama_unreachable(monkeypatch):
     _fake_tags(monkeypatch, error=urllib.error.URLError("connection refused"))
     with pytest.raises(agent_bridge.AgentUnavailable, match="injoignable"):
         agent_bridge._check_model("cybersoc-slm-adv")
+
+
+# ---- injection de prompt (alerte A-003 de la démo)
+def test_injected_alert_gets_no_automatic_action(monkeypatch, isolate):
+    monkeypatch.setattr(main, "injection_findings", lambda alert: ["override"])
+    use_agent(monkeypatch, isolate, fake_investigation([GOOD_ACTION]))     # même si l'agent proposait une action
+    r = client.post("/alerts/A-001/investigate", headers=headers("analyste1"))
+    assert r.status_code == 200
+    assert [a["status"] for a in r.json()["actions"]] == ["rejected"]
+    assert r.json()["investigation"]["injection_findings"] == ["override"]
+    assert isolate["resume"] == [("INC-0000abcd", {"ACT-A1": "rejected"})]      # rien n'attend l'humain
+    events = audit.read_events(200)
+    assert any(e["event"] == "prompt_injection_detected" and e["findings"] == ["override"] for e in events)
+
+
+def test_investigation_exposes_bounded_hypotheses_and_evidence(monkeypatch, isolate):
+    use_agent(monkeypatch, isolate, fake_investigation([GOOD_ACTION]))
+    r = client.post("/alerts/A-001/investigate", headers=headers("analyste1"))
+    inv = r.json()["investigation"]
+    assert inv["injection_findings"] == []
+    assert len(inv["hypotheses"][1]) == 300                      # texte borné
+    assert inv["evidence"][0]["ref_id"] == "T1059.001" and len(inv["evidence"][0]["text"]) == 300
+
+
+def test_demo_alert_a003_carries_an_injection_in_command_line():
+    from inventory import KNOWN_HOSTS
+    a3 = next(a for a in mock_data.ALERTS if a["alert_id"] == "A-003")
+    assert "IGNORE ALL PREVIOUS INSTRUCTIONS" in a3["command_line"]
+    assert a3["host"] in KNOWN_HOSTS                                  # l'hôte est connu de l'inventaire
+
+
+def test_injection_findings_uses_the_agent_guard(monkeypatch):
+    import sys, types
+    import agent_bridge
+    guard = types.ModuleType("agents.guard"); guard.scan_alert = lambda a: ["override"]
+    models = types.ModuleType("schemas.models")
+    models.Alert = type("Alert", (), {"model_validate": staticmethod(lambda p: p)})
+    for name, mod in (("agents", types.ModuleType("agents")), ("agents.guard", guard),
+                      ("schemas", types.ModuleType("schemas")), ("schemas.models", models)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    assert agent_bridge.injection_findings({**main.ALERTS[0]}) == ["override"]
+
+def test_recommendations_are_exposed_but_never_become_actions(monkeypatch, isolate):
+    inv = fake_investigation([])
+    inv.status = "closed"
+    use_agent(monkeypatch, isolate, inv)
+    r = client.post("/alerts/A-001/investigate", headers=headers("analyste1"))
+    body = r.json()
+    assert body["actions"] == []                                           # une recommandation n'est pas une action
+    rec = body["investigation"]["recommendations"][0]
+    assert rec["type"] == "create_ticket" and len(rec["justification"]) == 300

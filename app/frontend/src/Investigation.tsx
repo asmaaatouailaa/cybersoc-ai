@@ -11,10 +11,24 @@ const VERDICTS: Record<string, { label: string; color: string }> = {
   needs_review:   { label: "Revue manuelle requise", color: "#e08a1e" },
 };
 
+// Recommandations de l'agent : conseils pour l'analyste, jamais exécutés
+const RECO_LABELS: Record<string, string> = {
+  create_ticket: "Créer un ticket",
+  reset_password_ticket: "Ticket de réinitialisation du mot de passe",
+  quarantine_file: "Mise en quarantaine du fichier",
+  no_action: "Aucune action",
+};
+
 function verdictInfo(v: string) {
   // Valeur inconnue : on l'affiche telle quelle, en gris (jamais interprétée)
   return VERDICTS[v] ?? { label: v, color: "#888" };
 }
+
+// « closed » = le workflow de l'agent est terminé (rien n'attend l'humain) : ce n'est PAS une alerte fermée
+const STATUTS: Record<string, string> = {
+  awaiting_approval: "en attente d'approbation",
+  closed: "terminée, aucune action en attente",
+};
 
 function riskColor(score: number) {
   if (score < 35) return "#2e9e5b";
@@ -53,6 +67,7 @@ export default function Investigation({ alertId }: { alertId: string }) {
   if (!alert) return <p>Chargement…</p>;
 
   const v = inv ? verdictInfo(inv.verdict) : null;
+  const injection = inv?.injection_findings ?? [];
 
   return (
     <div>
@@ -72,10 +87,20 @@ export default function Investigation({ alertId }: { alertId: string }) {
 
       {inv && v && (
         <div>
+          {injection.length > 0 && (
+            <div style={{ border: "2px solid #cc3333", borderRadius: 8, padding: 10, margin: "10px 0" }}>
+              <b style={{ color: "#cc3333" }}>Injection de prompt détectée dans l'alerte</b>
+              <div>Motifs : {injection.join(", ")}</div>
+              <div>
+                Le contenu de l'alerte n'est jamais traité comme une instruction.
+                Aucune action automatique n'est proposée : revue par un analyste.
+              </div>
+            </div>
+          )}
           {inv.incident_id && (
             <p>
               Incident : <code>{inv.incident_id}</code>
-              {inv.status ? ` · statut : ${inv.status}` : ""}
+              {inv.status ? ` · statut : ${STATUTS[inv.status] ?? inv.status}` : ""}
             </p>
           )}
           <p>Verdict : <b style={{ color: v.color }}>{v.label}</b></p>
@@ -93,6 +118,29 @@ export default function Investigation({ alertId }: { alertId: string }) {
             <b>{inv.risk_score}/100</b>
           </div>
           <p>{inv.explanation}</p>
+
+          {(inv.hypotheses?.length ?? 0) > 0 && (
+            <div>
+              <h4>Hypothèses de l'agent</h4>
+              <ul>{inv.hypotheses!.map((h, i) => <li key={i}>{h}</li>)}</ul>
+            </div>
+          )}
+
+          {(inv.recommendations?.length ?? 0) > 0 && (
+            <div>
+              <h4>Recommandations pour l'analyste (non exécutées)</h4>
+              <ul>
+                {inv.recommendations!.map((r, k) => (
+                  <li key={k}>
+                    <b>{RECO_LABELS[r.type] ?? r.type}</b>
+                    {r.target ? ` → ${r.target}` : ""}
+                    {r.justification ? ` : ${r.justification}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <h4>Sources citées</h4>
           <ul>
             {inv.sources.map(s => (
@@ -102,6 +150,20 @@ export default function Investigation({ alertId }: { alertId: string }) {
               </li>
             ))}
           </ul>
+
+          {(inv.evidence?.length ?? 0) > 0 && (
+            <div>
+              <h4>Éléments retrouvés (RAG)</h4>
+              <ul>
+                {inv.evidence!.map((e, i) => (
+                  <li key={i}>
+                    <b>{e.source}</b>{e.ref_id ? ` · ${e.ref_id}` : ""}
+                    {typeof e.score === "number" ? ` · score ${e.score.toFixed(2)}` : ""} : {e.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

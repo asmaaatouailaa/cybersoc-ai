@@ -9,7 +9,7 @@ from audit import log_event, read_events
 from pydantic import ValidationError
 from models import InvestigationOut
 from response.validate import normalize_type
-from agent_bridge import start_investigation, resume_investigation, AgentUnavailable
+from agent_bridge import start_investigation, resume_investigation, injection_findings, AgentUnavailable
 from auth import USERS, verify_password, create_token, get_current_user, require_role
 from datetime import datetime, timezone
 from response.integrity import action_fingerprint
@@ -173,6 +173,11 @@ def investigate(alert_id: str, user: dict = ANY_ROLE):
     incident_id = data.get("incident_id")
     if not incident_id:
         raise HTTPException(502, "Sortie de l'agent invalide : incident_id manquant")
+        # Injection de prompt : détectée par la garde de l'agent. Règle convenue : aucune réponse automatique
+    # pour une alerte qui contient une injection (l'agent n'en propose pas ; ici on refuse aussi toute action reçue)
+    findings = injection_findings(alert)
+    if findings:
+        log_event("prompt_injection_detected", alert_id=alert_id, incident_id=incident_id, findings=findings)
 
     # Chaque action proposée passe par la validation, avec la cible contrôlée contre l'alerte
     action_ids = []
@@ -189,7 +194,10 @@ def investigate(alert_id: str, user: dict = ANY_ROLE):
                       errors=["identifiant d'action en double dans l'incident"])
             continue                                  # absente de `decisions` = rejetée par l'agent
         action["incident_id"] = incident_id
-        r = validate_action(action, alert=alert)
+        if findings:
+            r = {"ok": False, "errors": ["Injection de prompt détectée : aucune action automatique"]}
+        else:
+            r = validate_action(action, alert=alert)
         action["status"] = "validated" if r["ok"] else "rejected"
         ACTIONS.append(action)
         action_ids.append(action["action_id"])
@@ -198,8 +206,17 @@ def investigate(alert_id: str, user: dict = ANY_ROLE):
     INCIDENTS[incident_id] = {"alert_id": alert_id, "resumed": False,
                               "needs_resume": data.get("status") == "awaiting_approval",
                               "recommendations": data.get("recommendations", [])}
-    INVESTIGATIONS[alert_id] = {**out.model_dump(mode="json"), "incident_id": incident_id,
-                                "status": data.get("status"), "risk_level": data.get("risk_level")}
+    INVESTIGATIONS[alert_id] = {
+        **out.model_dump(mode="json"), "incident_id": incident_id,
+        "status": data.get("status"), "risk_level": data.get("risk_level"),
+        "hypotheses": [str(h)[:300] for h in data.get("hypotheses", [])][:10],
+        "evidence": [{"source": e.get("source"), "ref_id": e.get("ref_id"),
+                      "text": str(e.get("text", ""))[:300], "score": e.get("score")}
+                     for e in data.get("evidence", []) if isinstance(e, dict)][:10],
+        "recommendations": [{"type": r.get("type"), "target": r.get("target"),
+                             "justification": str(r.get("justification", ""))[:300]}
+                            for r in data.get("recommendations", []) if isinstance(r, dict)][:10],
+        "injection_findings": findings}
     log_event("investigation_done", alert_id=alert_id, incident_id=incident_id,
               verdict=out.verdict, actions=action_ids)
     maybe_resume(incident_id)            # si tout est déjà refusé par la validation, rien n'attend l'humain

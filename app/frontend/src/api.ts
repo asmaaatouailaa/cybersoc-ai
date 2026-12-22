@@ -16,10 +16,13 @@ export type ActionItem = {
   params: Record<string, unknown>; justification: string;
   risk_level: string; status: string;
 };
+export type Evidence = { source: string; ref_id?: string | null; text: string; score?: number | null };
+export type Recommendation = { type: string; target?: string | null; justification: string };
 export type InvestigationData = {
   alert_id: string; verdict: string; risk_score: number;
   explanation: string; sources: Source[];
   incident_id?: string; status?: string; risk_level?: string;
+  hypotheses?: string[]; evidence?: Evidence[];recommendations?: Recommendation[]; injection_findings?: string[];
 };
 
 let token: string | null = sessionStorage.getItem("token");
