@@ -153,7 +153,7 @@ export default function Investigation({ alertId }: { alertId: string }) {
 
           {(inv.evidence?.length ?? 0) > 0 && (
             <div>
-              <h4>Éléments retrouvés (RAG)</h4>
+              <h4>Éléments d'appui (base de connaissances et réponse du modèle)</h4>
               <ul>
                 {inv.evidence!.map((e, i) => (
                   <li key={i}>

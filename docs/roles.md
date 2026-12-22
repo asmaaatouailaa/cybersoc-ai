@@ -50,3 +50,6 @@ risk_level : low / medium / high / critical. target est facultative pour create_
 
 Les recommandations passent par la validation et l'approbation, mais execute_sandbox() les refuse toujours.
 La cible doit apparaître dans l'alerte : une cible choisie par le modèle mais absente de l'alerte est refusée.
+
+## Actions proposées par l'agent
+Elles sont stockées sous `INC-xxxx.<action_id>` (l'agent numérote par alerte : deux investigations de la même alerte donneraient les mêmes identifiants). `resume_investigation` reçoit les identifiants d'origine. Une alerte qui contient une injection de prompt ne reçoit aucune action automatique.
