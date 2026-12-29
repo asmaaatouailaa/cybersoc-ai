@@ -13,6 +13,7 @@ from agent_bridge import start_investigation, resume_investigation, injection_fi
 from auth import USERS, verify_password, create_token, get_current_user, require_role
 from datetime import datetime, timezone
 from response.integrity import action_fingerprint
+from kg_live import build_kg
 
 app = FastAPI(title="CyberSOC AI")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
@@ -82,7 +83,10 @@ def get_alert(alert_id: str, user: dict = ANY_ROLE):
 
 @app.get("/kg/{alert_id}")
 def get_kg(alert_id: str, user: dict = ANY_ROLE):
-    return KG.get(alert_id, {"nodes": [], "edges": []})
+    # Graphe réel (Neo4j, ou son instantané hors ligne) ; le graphe fictif reste le repli.
+    alert = next((a for a in ALERTS if a["alert_id"] == alert_id), None)
+    live = build_kg(alert, INVESTIGATIONS.get(alert_id)) if alert else None
+    return live or KG.get(alert_id, {"nodes": [], "edges": []})
 
 @app.get("/investigations/{alert_id}")
 def get_investigation(alert_id: str, user: dict = ANY_ROLE):
