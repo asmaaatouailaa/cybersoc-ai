@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { login } from "./api";
+import Logo from "./Logo";
 
 export default function Login({ onSuccess }: { onSuccess: () => void }) {
   const [username, setUsername] = useState("");
@@ -17,17 +18,25 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 320, textAlign: "left" }}>
-      <h1>CyberSOC AI</h1>
-      <h2>Connexion</h2>
-      <form onSubmit={e => { e.preventDefault(); submit(); }}>
-        <p><input placeholder="Utilisateur" value={username}
-                  onChange={e => setUsername(e.target.value)} style={{ width: "100%" }} /></p>
-        <p><input type="password" placeholder="Mot de passe" value={password}
-                  onChange={e => setPassword(e.target.value)} style={{ width: "100%" }} /></p>
-        <button type="submit">Se connecter</button>
-      </form>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-    </div>
+    <main className="login">
+      <div className="card">
+        <Logo size={84} />
+        <h1>CyberSOC <span>AI</span></h1>
+        <p className="muted">Assistant d'investigation pour analystes SOC</p>
+        <form onSubmit={e => { e.preventDefault(); submit(); }}>
+          <label>
+            Utilisateur
+            <input autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} />
+          </label>
+          <label>
+            Mot de passe
+            <input type="password" autoComplete="current-password" value={password}
+                   onChange={e => setPassword(e.target.value)} />
+          </label>
+          {error && <p className="note red" role="alert">{error}</p>}
+          <button type="submit" className="btn-primary">Se connecter</button>
+        </form>
+      </div>
+    </main>
   );
 }

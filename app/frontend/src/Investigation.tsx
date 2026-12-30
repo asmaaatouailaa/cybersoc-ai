@@ -5,10 +5,10 @@ import Graph from "./Graph";
 
 // Verdicts de l'agent : libellé affiché et couleur
 const VERDICTS: Record<string, { label: string; color: string }> = {
-  true_positive:  { label: "Vrai positif",           color: "#cc3333" },
-  false_positive: { label: "Faux positif",           color: "#2e9e5b" },
-  benign:         { label: "Bénin",                  color: "#2e9e5b" },
-  needs_review:   { label: "Revue manuelle requise", color: "#e08a1e" },
+  true_positive:  { label: "Vrai positif",           color: "red" },
+  false_positive: { label: "Faux positif",           color: "green" },
+  benign:         { label: "Bénin",                  color: "green" },
+  needs_review:   { label: "Revue manuelle requise", color: "amber" },
 };
 
 // Recommandations de l'agent : conseils pour l'analyste, jamais exécutés
@@ -21,7 +21,7 @@ const RECO_LABELS: Record<string, string> = {
 
 function verdictInfo(v: string) {
   // Valeur inconnue : on l'affiche telle quelle, en gris (jamais interprétée)
-  return VERDICTS[v] ?? { label: v, color: "#888" };
+  return VERDICTS[v] ?? { label: v, color: "" };
 }
 
 // « closed » = le workflow de l'agent est terminé (rien n'attend l'humain) : ce n'est PAS une alerte fermée
@@ -31,9 +31,9 @@ const STATUTS: Record<string, string> = {
 };
 
 function riskColor(score: number) {
-  if (score < 35) return "#2e9e5b";
-  if (score < 70) return "#e08a1e";
-  return "#cc3333";
+  if (score < 35) return "var(--green)";
+  if (score < 70) return "var(--amber)";
+  return "var(--red)";
 }
 
 export default function Investigation({ alertId }: { alertId: string }) {
@@ -63,33 +63,44 @@ export default function Investigation({ alertId }: { alertId: string }) {
       .finally(() => setRunning(false));
   };
 
-  if (error) return <p style={{ color: "crimson" }}>{error}</p>;
+  if (error) return <p className="note red" role="alert">{error}</p>;
   if (!alert) return <p>Chargement…</p>;
 
   const v = inv ? verdictInfo(inv.verdict) : null;
   const injection = inv?.injection_findings ?? [];
 
   return (
-    <div>
-      <h2>Investigation {alert.alert_id} : {alert.rule_title}</h2>
+    <div className="stack">
+      <div className="page-head">
+        <h2>{alert.alert_id} : {alert.rule_title}</h2>
+        <button className="btn-primary" onClick={investigate} disabled={running}>
+          {running ? "Investigation en cours… (jusqu'à 60 s avec le modèle)" : "Investiguer"}
+        </button>
+      </div>
 
-      <h3>Alerte</h3>
-      <p>Hôte : {alert.host} · Utilisateur : {alert.user}</p>
-      <p>IP : {alert.src_ip} → {alert.dst_ip}</p>
-      <p>Processus : {alert.process}</p>
-      <p>Commande : <code>{alert.command_line}</code></p>
+      <section className="card">
+        <h3>Alerte</h3>
+        <dl className="facts">
+          <div><dt>Hôte</dt><dd>{alert.host}</dd></div>
+          <div><dt>Utilisateur</dt><dd>{alert.user}</dd></div>
+          <div><dt>IP source → destination</dt><dd>{alert.src_ip} → {alert.dst_ip}</dd></div>
+          <div><dt>Processus</dt><dd>{alert.process}</dd></div>
+        </dl>
+        <code className="command">{alert.command_line}</code>
+      </section>
 
-      <h3>Analyse</h3>
-      <button onClick={investigate} disabled={running}>
-        {running ? "Investigation en cours… (jusqu'à 60 s avec le modèle)" : "Investiguer"}
-      </button>
-      {invError && <p style={{ color: "crimson" }}>{invError}</p>}
+      {invError && <p className="note amber" role="alert">{invError}</p>}
 
       {inv && v && (
-        <div>
+        <>
+          {!inv.incident_id && (
+            <p className="note amber">
+              Données d'exemple : cliquez sur « Investiguer » pour lancer l'agent sur cette alerte.
+            </p>
+          )}
           {injection.length > 0 && (
-            <div style={{ border: "2px solid #cc3333", borderRadius: 8, padding: 10, margin: "10px 0" }}>
-              <b style={{ color: "#cc3333" }}>Injection de prompt détectée dans l'alerte</b>
+            <div className="note red injection" role="alert">
+              <b>Injection de prompt détectée dans l'alerte</b>
               <div>Motifs : {injection.join(", ")}</div>
               <div>
                 Le contenu de l'alerte n'est jamais traité comme une instruction.
@@ -97,78 +108,93 @@ export default function Investigation({ alertId }: { alertId: string }) {
               </div>
             </div>
           )}
-          {inv.incident_id && (
-            <p>
-              Incident : <code>{inv.incident_id}</code>
-              {inv.status ? ` · statut : ${STATUTS[inv.status] ?? inv.status}` : ""}
-            </p>
-          )}
-          <p>Verdict : <b style={{ color: v.color }}>{v.label}</b></p>
-          {inv.verdict === "needs_review" && (
-            <p style={{ color: "#e08a1e" }}>
-              Le modèle n'est pas sûr : un analyste doit examiner cette alerte. Elle n'est jamais fermée automatiquement.
-            </p>
-          )}
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span>Score de risque :</span>
-            <div style={{ width: 200, height: 12, background: "#444", borderRadius: 6 }}>
-              <div style={{ width: `${inv.risk_score}%`, height: "100%",
-                            background: riskColor(inv.risk_score), borderRadius: 6 }} />
+
+          <section className="card">
+            <div className="summary">
+              <div>
+                <span className="summary-label">Verdict</span>
+                <span className={`badge verdict ${v.color}`}>{v.label}</span>
+              </div>
+              <div className="risk">
+                <span className="summary-label">Score de risque</span>
+                <div className="risk-line">
+                  <div className="risk-track">
+                    <div className="risk-fill"
+                         style={{ width: `${inv.risk_score}%`, background: riskColor(inv.risk_score) }} />
+                  </div>
+                  <b className="strong">{inv.risk_score}/100</b>
+                </div>
+              </div>
+              {inv.incident_id && (
+                <div>
+                  <span className="summary-label">Incident</span>
+                  <code>{inv.incident_id}</code>
+                  {inv.status ? ` ${STATUTS[inv.status] ?? inv.status}` : ""}
+                </div>
+              )}
             </div>
-            <b>{inv.risk_score}/100</b>
-          </div>
-          <p>{inv.explanation}</p>
+            {inv.verdict === "needs_review" && (
+              <p className="note amber">
+                Le modèle n'est pas sûr : un analyste doit examiner cette alerte. Elle n'est jamais fermée automatiquement.
+              </p>
+            )}
+            <p>{inv.explanation}</p>
+          </section>
 
           {(inv.hypotheses?.length ?? 0) > 0 && (
-            <div>
-              <h4>Hypothèses de l'agent</h4>
+            <section className="card">
+              <h3>Hypothèses de l'agent</h3>
               <ul>{inv.hypotheses!.map((h, i) => <li key={i}>{h}</li>)}</ul>
-            </div>
+            </section>
           )}
 
           {(inv.recommendations?.length ?? 0) > 0 && (
-            <div>
-              <h4>Recommandations pour l'analyste (non exécutées)</h4>
+            <section className="card">
+              <h3>Recommandations pour l'analyste (non exécutées)</h3>
               <ul>
                 {inv.recommendations!.map((r, k) => (
                   <li key={k}>
-                    <b>{RECO_LABELS[r.type] ?? r.type}</b>
+                    <b className="strong">{RECO_LABELS[r.type] ?? r.type}</b>
                     {r.target ? ` → ${r.target}` : ""}
                     {r.justification ? ` : ${r.justification}` : ""}
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
 
-          <h4>Sources citées</h4>
-          <ul>
-            {inv.sources.map(s => (
-              <li key={s.id}>
-                {s.id} ({s.type}) · score {s.score.toFixed(2)} ·{" "}
-                <b style={{ color: s.trust === "trusted" ? "#2e9e5b" : "#e08a1e" }}>{s.trust}</b>
-              </li>
-            ))}
-          </ul>
+          <section className="card">
+            <h3>Sources citées</h3>
+            <ul className="rows">
+              {inv.sources.map(s => (
+                <li key={s.id}>
+                  <code>{s.id}</code> ({s.type}) · score {s.score.toFixed(2)}{" "}
+                  <span className={`badge ${s.trust === "trusted" ? "green" : "amber"}`}>{s.trust}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {(inv.evidence?.length ?? 0) > 0 && (
-            <div>
-              <h4>Éléments d'appui (base de connaissances et réponse du modèle)</h4>
-              <ul>
+            <section className="card">
+              <h3>Éléments d'appui (base de connaissances et réponse du modèle)</h3>
+              <ul className="rows">
                 {inv.evidence!.map((e, i) => (
                   <li key={i}>
-                    <b>{e.source}</b>{e.ref_id ? ` · ${e.ref_id}` : ""}
+                    <b className="strong">{e.source}</b>{e.ref_id ? ` · ${e.ref_id}` : ""}
                     {typeof e.score === "number" ? ` · score ${e.score.toFixed(2)}` : ""} : {e.text}
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
-        </div>
+        </>
       )}
 
-      <h3>Graphe de connaissances (factice)</h3>
-      <Graph kg={kg} />
+      <section className="card">
+        <h3>Graphe de connaissances (factice)</h3>
+        <Graph kg={kg} />
+      </section>
     </div>
   );
 }

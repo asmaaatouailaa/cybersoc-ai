@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, hasToken, setToken } from "./api";
 import type { User } from "./api";
 import Login from "./Login";
+import Logo from "./Logo";
 import Incidents from "./Incidents";
 import Investigation from "./Investigation";
 import KGExplorer from "./KGExplorer";
@@ -9,6 +10,14 @@ import Approvals from "./Approvals";
 import Audit from "./Audit";
 
 type Tab = "incidents" | "investigation" | "kg" | "approbations" | "audit";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "incidents", label: "Incidents" },
+  { id: "investigation", label: "Investigation" },
+  { id: "kg", label: "Graphe" },
+  { id: "approbations", label: "Approbations" },
+  { id: "audit", label: "Audit" },
+];
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -18,6 +27,8 @@ export default function App() {
 
   const loadUser = () =>
     api<User>("/me").then(setUser).catch(() => setUser(null)).finally(() => setChecking(false));
+
+  useEffect(() => { document.title = "CyberSOC AI"; }, []);
 
   useEffect(() => {
     if (hasToken()) loadUser();
@@ -38,35 +49,42 @@ export default function App() {
     setTab("investigation");
   };
 
-  if (checking) return <p style={{ padding: 24 }}>Chargement…</p>;
+  if (checking) return <p className="page">Chargement…</p>;
   if (!user) return <Login onSuccess={loadUser} />;
 
-  const tabStyle = (t: Tab) => ({ fontWeight: tab === t ? "bold" : "normal", marginRight: 8 });
-
   return (
-    <div style={{ padding: 24, textAlign: "left" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1 style={{ margin: 0 }}>CyberSOC AI</h1>
-        <div>
-          {user.username} ({user.role}){" "}
-          <button onClick={logout}>Déconnexion</button>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <h1 className="brand"><Logo size={34} /><div>CyberSOC <span>AI</span></div></h1>
+          <nav className="tabs">
+            {TABS.map(t => (
+              <button
+                key={t.id}
+                className="tab"
+                aria-current={tab === t.id ? "page" : undefined}
+                disabled={t.id === "investigation" && !alertId}
+                title={t.id === "investigation" && !alertId ? "Choisissez d'abord une alerte dans Incidents" : undefined}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          <div className="user">
+            <span>{user.username} <small>({user.role})</small></span>
+            <button onClick={logout}>Déconnexion</button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      <nav style={{ margin: "16px 0" }}>
-        <button style={tabStyle("incidents")} onClick={() => setTab("incidents")}>Incidents</button>
-        <button style={tabStyle("investigation")} disabled={!alertId}
-                onClick={() => setTab("investigation")}>Investigation</button>
-        <button style={tabStyle("kg")} onClick={() => setTab("kg")}>Graphe</button>
-        <button style={tabStyle("approbations")} onClick={() => setTab("approbations")}>Approbations</button>
-        <button style={tabStyle("audit")} onClick={() => setTab("audit")}>Audit</button>
-      </nav>
-
-      {tab === "incidents" && <Incidents onOpen={openAlert} />}
-      {tab === "investigation" && alertId && <Investigation key={alertId} alertId={alertId} />}
-      {tab === "kg" && <KGExplorer />}
-      {tab === "approbations" && <Approvals user={user} />}
-      {tab === "audit" && <Audit />}
-    </div>
+      <main className="page">
+        {tab === "incidents" && <Incidents onOpen={openAlert} />}
+        {tab === "investigation" && alertId && <Investigation key={alertId} alertId={alertId} />}
+        {tab === "kg" && <KGExplorer />}
+        {tab === "approbations" && <Approvals user={user} />}
+        {tab === "audit" && <Audit />}
+      </main>
+    </>
   );
 }
