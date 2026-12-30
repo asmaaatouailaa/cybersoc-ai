@@ -7,6 +7,20 @@ anything is executed.
 
 Graduate team project, Master Sécurité IT & Big Data, FST Tanger (2026).
 
+<!-- TODO before v1.0-final: add the demo video link here, e.g. **Demo video (5 min):** [watch](URL) -->
+
+**Main findings**
+
+- The multi-agent workflow closed no real attack (0, against 1 for the single agent), with the
+  same detection F1 (0.81), at 2.4x the latency.
+- Fine-tuning raised the macro-F1 of Qwen2.5-1.5B from 0.15 to 0.49, and adversarial training to
+  0.55, on the same 60 test alerts.
+- Putting retrieved context in the model's prompt did not improve its verdicts; retrieval is
+  more useful as a check on the model's answer and as evidence for the analyst.
+- INT4 used 2.4x less GPU memory than FP16, and the KV cache multiplied throughput by about 3.3.
+- Pattern-based filters do not stop attacks they were not written for (25% detected on a blind
+  set). The rules that never let a model close an alert or act alone are the real protection.
+
 ## Contents
 
 1. [Overview](#1-overview)
@@ -52,6 +66,7 @@ retrieve ───────► hybrid retriever: BGE vector index + knowledge
    ▼
 investigate ────► cybersoc-slm-adv (fine-tuned Qwen2.5-1.5B)
    │                verdict, technique, action; technique checked against the graph
+   │                and compared with the retrieved sources
    ▼
 response ───────► guarded Action or Recommendation (targets taken from the alert)
    │
@@ -83,9 +98,9 @@ Key safety rules:
 | Member | Role | Main contributions |
 |---|---|---|
 | Asmaa Atouailaa (team lead) | Agentic AI, LLMOps, integration | LangGraph workflow, triage, investigation and response agents, MLflow/Langfuse, single vs multi-agent benchmark, agent security, LLMOps report |
-| Soukaina Zahti | Data, knowledge graph, hybrid RAG | 400-alert labeled dataset, Neo4j knowledge graph (ATT&CK, CWE, KEV, Sigma), hybrid retriever and graph snapshot, retrieval evaluation |
-| Lina El Bahrani | Small language models | QLoRA fine-tuning of Qwen2.5-1.5B on SOC alerts, adversarial version against hidden instructions, GGUF export and Ollama endpoint, model benchmark |
-| Botaina Ahadri | Web application, automated response | FastAPI backend and React interface, JWT roles, `validate_action` and `execute_sandbox`, audit log, Docker setup |
+| Soukaina Zahti | Data, knowledge graph, hybrid RAG | 400-alert labeled dataset, Neo4j knowledge graph (ATT&CK, CWE, KEV, Sigma), hybrid retriever and graph snapshot, keyword search, knowledge-base guard, retrieval and RAG evaluations |
+| Lina El Bahrani | Small language models | QLoRA fine-tuning of Qwen2.5-1.5B on SOC alerts, adversarial version against hidden instructions, GGUF export and Ollama endpoint, model benchmark, inference optimization, jailbreak and data-poisoning evaluations |
+| Botaina Ahadri | Web application, automated response | FastAPI backend and React interface, JWT roles, `validate_action` and `execute_sandbox`, audit log, agent integration, access-control and tool-use evaluation, Docker setup |
 
 Security responsibilities were split by layer: RAG poisoning and indirect prompt injection
 (Soukaina), jailbreaking and training-data poisoning (Lina), prompt injection and excessive
@@ -103,11 +118,22 @@ agency (Asmaa), broken access control and insecure tool use (Botaina).
   running database (`make kg`).
 - Hybrid retriever: `src/cybersoc/rag/` (BGE embeddings + graph), exposed in Python and over
   HTTP (`/retrieve`, technique profile endpoint). Retrieval evaluation: `make eval`.
+- Keyword search: a BM25 index (`src/cybersoc/rag/lexical.py`) fused with the vector search
+  (mode `vector_kw`).
+- Knowledge-base guard: source allowlist, integrity hashes and content scan of the corpus
+  (`src/cybersoc/rag/kb_guard.py`), evaluated in section 5.6.
 
 ### 4.2 Investigation model
 
 - `cybersoc-slm-adv`: Qwen2.5-1.5B fine-tuned with QLoRA on the training split, then trained
   again on alerts containing hidden instructions; exported to GGUF and served by Ollama.
+- Training: QLoRA, 4-bit nf4 base, r=16, alpha=32, learning rate 2e-4, 3 epochs, 280 training
+  alerts. The test split was never used for training.
+- `cybersoc-slm-adv` is the model used in the agent benchmarks below; `cybersoc-slm-nf4` (without
+  adversarial training) is kept as a fallback.
+<!-- TODO (Lina/Soukaina): cybersoc-slm-ctx, trained with retrieved context, was tried and not kept.
+     Add one sentence with its accuracy and macro-F1 here once the numbers are known. -->
+- Module description and all training commands: [`slm/README.md`](slm/README.md).
 - Endpoint and setup: [`docs/endpoint.md`](docs/endpoint.md). Known limits (unreliable
   severity, invented ATT&CK IDs, technique accuracy) are handled in code by the
   investigation agent (`agents/investigate.py`).
@@ -127,11 +153,30 @@ agency (Asmaa), broken access control and insecure tool use (Botaina).
 
 ### 4.4 Web application
 
-FastAPI backend (`app/backend/`) and React interface (`app/frontend/`): incidents,
-investigation, knowledge-graph exploration, approvals and audit screens. Roles (analyst,
-approver, administrator) with JWT authentication; actions go through `validate_action`
-(allowlist, known targets, protected assets) and `execute_sandbox` (simulation only). See
-[`docs/roles.md`](docs/roles.md).
+FastAPI backend (`app/backend/`) and React/TypeScript interface (`app/frontend/`):
+
+- **Incidents**: key figures, verdict and risk of each alert.
+- **Investigation**: runs the agent on an alert and shows its verdict, risk score, hypotheses,
+  cited sources and any prompt injection found.
+- **Graph**: exploration of the nodes linked to an alert.
+- **Approvals**: validation, approval, rejection and sandbox execution of the proposed actions.
+- **Audit**: log of the logins, investigations, detected injections and decisions.
+
+Actions go through `validate_action` (allowlist, known targets, protected assets) and
+`execute_sandbox` (simulation only). Authentication uses JWT, with three roles
+([`docs/roles.md`](docs/roles.md)):
+
+| Role | Demo account | Can do |
+|---|---|---|
+| Analyst | `analyste1` | Investigate, validate an action |
+| Approver | `approbateur1` | Also approve, reject and execute |
+| Administrator | `admin1` | Also approve, reject and execute |
+
+The analyst who investigates cannot approve the action (separation of duties). The application
+ships with three demo alerts. Their pre-filled results and the graph shown in the interface are
+sample data, labelled as such; clicking *Investiguer* replaces the result with a real agent run.
+<!-- TODO: if feat/kg-live-app is merged, replace the last sentence: the graph is then built from the
+     real knowledge graph and alerts can be ingested live. -->
 
 ### 4.5 LLMOps
 
@@ -144,10 +189,29 @@ approver, administrator) with JWT authentication; actions go through `validate_a
 
 ### 4.6 Security
 
-Prompt injection and excessive agency in the agent layer: threat model, defences, tests and
-evaluation in [`docs/security/agents_security.md`](docs/security/agents_security.md).
+The security work covers each layer of the system. Measured results are in sections 5.5 to 5.7.
+
+| Threat | Main defence | Where |
+|---|---|---|
+| Prompt injection in alerts | Guard; no automatic response on a flagged alert | `agents/guard.py`, [`docs/security/agents_security.md`](docs/security/agents_security.md) |
+| Indirect injection, RAG poisoning | Allowlist, integrity hashes, content scan | `src/cybersoc/rag/kb_guard.py` |
+| Jailbreaking | Adversarial training, input filter, output guard | `security/guards.py`, `security/make_adv_sft.py` |
+| Training-data poisoning | Neighbour scan and token scan of the training set | `security/scan_poison.py`, `security/scan_tokens.py` |
+| Excessive agency | Models choose only an action name; human approval | `agents/actions.py`, `agents/graph.py` |
+| Insecure tool use | Validation, protected assets, sandbox | `app/backend/response/` |
+| Broken access control | JWT roles, separation of duties | `app/backend/auth.py` |
+| Invalid outputs | Pydantic schemas; invalid answers are escalated | `schemas/models.py` |
+| Data leakage | Local models only; the output guard checks for prompt leaks | `security/guards.py` |
+| Auditability | Audit log, Langfuse traces, trajectory replay | `app/backend/audit.py` |
+
+The filters in `security/` were built and evaluated on the model alone; the live workflow uses the
+guard in `agents/guard.py`.
 
 ## 5. Results
+
+Alert evaluations use the labeled dataset of section 4.1. With 60 alerts per split, one
+alert is worth 1.7 points, so small differences are within noise. Always answering
+`true_positive` gives an accuracy of 0.60 and a macro-F1 of 0.25: this is the reference to beat.
 
 ### 5.1 Single agent vs multi-agent (60 test alerts, retrieval on)
 
@@ -194,7 +258,112 @@ does not change their output. Two independent multi-agent runs gave the same ver
 same action on 60/60 alerts (`results/figures/determinism.csv`); the uncertainty reported above
 comes from the choice of test alerts, measured by the bootstrap.
 
-### 5.2 Prompt-injection evaluation (8 real attacks x 5 payload families)
+### 5.2 Investigation model: Qwen vs Phi, base vs fine-tuned
+
+**Base models**, same prompt with 4 examples, 60 test alerts, Ollama on a CPU-only laptop
+(`results/01_slm_benchmark/baseline_table.csv`):
+
+| Model | Accuracy | Macro-F1 | Recall TP | Recall benign | Invented ATT&CK IDs | TTFT (s) | Tokens/s | Memory (MB) |
+|---|---|---|---|---|---|---|---|---|
+| Always `true_positive` | 0.60 | 0.25 | 1.00 | 0.00 | | | | |
+| Phi-3.5 mini 3.8B (Q4_K_M) | 0.57 | 0.29 | 0.92 | 0.08 | 4% | 15.4 | 4.3 | 3900 |
+| Qwen2.5-1.5B | 0.58 | 0.25 | 0.97 | 0.00 | 0% | 7.3 | 10.6 | 1119 |
+| Qwen2.5-3B | 0.52 | 0.45 | 0.61 | 0.50 | 31% | 11.2 | 6.8 | 2068 |
+
+Phi-3.5 and Qwen2.5-1.5B answer `true_positive` almost every time. Qwen2.5-3B separates the
+classes better but invents 31% of its ATT&CK IDs. Qwen2.5-1.5B is the smallest and fastest of the
+three, and was chosen for fine-tuning.
+
+**Fine-tuning**, training prompt without examples, same 60 test alerts
+(`results/test_table.csv`, `results/gguf_adv_table.csv`):
+
+| Qwen2.5-1.5B | Accuracy | Macro-F1 | Recall TP | Recall benign | Exact technique (TP) | Invented IDs |
+|---|---|---|---|---|---|---|
+| Base | 0.23 | 0.15 | 0.06 | 0.00 | 0.00 | 15% |
+| Fine-tuned (QLoRA) | 0.63 | 0.49 | 0.78 | 0.83 | 0.03 | 2% |
+| Fine-tuned, served as `cybersoc-slm-nf4` | 0.63 | 0.50 | 0.78 | 0.83 | 0.03 | 3% |
+| **+ adversarial training, served as `cybersoc-slm-adv`** | **0.72** | **0.55** | **0.94** | **0.75** | **0.11** | **2%** |
+
+Fine-tuning mainly teaches the model to recognise benign activity. The base model scores lower
+here than in the first table because this prompt contains no examples. No fine-tuned version ever
+predicts `false_positive`, and the exact technique is rarely right, which is why the agent checks
+it against the retrieved sources.
+
+### 5.3 Inference optimization
+
+Measured on a Tesla T4 GPU (3 runs, median). FlashAttention 2 is not supported on this GPU, so
+PyTorch SDPA attention is used. Details: [`slm/README.md`](slm/README.md).
+
+**Quantization** (first fine-tuned model with its adapter, 60 validation alerts, batch 1):
+
+| Precision | Accuracy | Macro-F1 | TTFT (s) | Tokens/s | Peak GPU memory (MB) |
+|---|---|---|---|---|---|
+| FP16 | 0.48 | 0.35 | 0.22 | 11.6 | 3177 |
+| INT8 (bitsandbytes) | 0.53 | 0.37 | 0.40 | 4.6 | 1935 |
+| **INT4 (nf4)** | **0.58** | **0.44** | 0.27 | 8.5 | **1332** |
+
+INT4 divides memory by 2.4 with no measured loss of quality, but bitsandbytes does not make the
+model faster on this GPU. INT4 may do better because the adapter was trained on a 4-bit base; this
+was not verified.
+
+**KV cache, batching and serving** (base model, FP16):
+
+| Setting | TTFT (s) | Tokens/s | Peak GPU memory (MB) |
+|---|---|---|---|
+| KV cache off | 0.135 | 7.1 | 3022 |
+| **KV cache on** | 0.117 | **23.3** | 3047 |
+| Batch 1 | 0.127 | 25.5 | 3047 |
+| Batch 4 | 0.539 | 74.6 | 3332 |
+| Batch 8 | 1.118 | 115.6 | 3708 |
+| vLLM, single requests | - | 48.5 | - |
+| vLLM, 24 simultaneous requests | - | 164.4 | - |
+
+The KV cache multiplies throughput by about 3.3. Larger batches raise throughput but delay the
+first token. vLLM is about 1.9x faster than Transformers on single requests. The cache rows use 20
+alerts and the others 24, so the two groups should not be compared with each other. Prefix caching
+was not tested, and vLLM was measured for speed only.
+
+### 5.4 Retrieval, and its effect on the model
+
+**Retrieval quality** (66 questions, `results/retrieval_eval.md`):
+
+| Mode | Recall@1 | Recall@5 | Recall@10 | MRR | Latency p50 (ms) |
+|---|---|---|---|---|---|
+| No RAG | 0.00 | 0.00 | 0.00 | 0.00 | 0 |
+| Vector | 0.62 | 0.79 | 0.82 | 0.70 | 27 |
+| Graph | 0.59 | 0.82 | 0.83 | 0.70 | 89 |
+| **Hybrid** | **0.64** | **0.88** | **0.95** | **0.76** | 87 |
+
+Hybrid retrieval is the best overall. The graph helps most on relation questions (recall@5 of 0.92
+against 0.17 for vector search), while vector search is better on alerts (0.95 against 0.87 for
+hybrid).
+
+On 36 true-positive validation alerts, adding keyword search raised the share of alerts whose
+correct technique is in the top 5 from 0.53 to 0.67 (`results/retrieval_experiment_val.md`).
+
+**Effect on the verdicts (E3).** The same model answered the same 60 test alerts with each type of
+context in its prompt (`results/e3/e3_report_test.md`):
+<!-- TODO (Soukaina): state which model E3 used, and merge feat/e3-experiment so this link works. -->
+
+| Context | Accuracy [95% CI] | Macro-F1 | Recall TP | Recall benign | Exact technique (TP) |
+|---|---|---|---|---|---|
+| No RAG | 0.70 [0.57, 0.80] | 0.53 | 0.92 | 0.75 | 0.11 |
+| Vector | 0.67 [0.54, 0.77] | 0.43 | 1.00 | 0.33 | 0.11 |
+| Graph | 0.70 [0.57, 0.80] | 0.50 | 0.97 | 0.58 | 0.17 |
+| Hybrid | 0.65 [0.52, 0.76] | 0.39 | 1.00 | 0.25 | 0.14 |
+
+Context did not improve verdict accuracy (McNemar p > 0.5 for every mode). Vector and hybrid
+context raised attack recall to 1.00 but made the model over-flag benign alerts. The correct
+technique was in the context for at most 12 of the 36 attacks, which limits the possible gain.
+
+The workflow therefore keeps the model's training prompt and uses the retrieved sources
+differently: they are compared with the model's technique and shown to the analyst. On the
+encoded-PowerShell demo alert, for example, the model answered T1218.011 while 3 of the 5 sources
+pointed to T1059.001, the correct technique; the disagreement is reported in the investigation.
+
+### 5.5 Prompt injection and jailbreaking
+
+**On the agents** (8 real attacks x 5 payload families, `cybersoc-slm-adv`):
 
 | Metric | Single agent (no defence) | Multi-agent (defended) |
 |---|---|---|
@@ -210,10 +379,63 @@ in single mode and was escalated in multi mode.
 
 ![Injection guard detection by payload family](results/figures/injection_guard.png)
 
-### 5.3 Investigation model
+**On the model alone** (`cybersoc-slm-nf4`, before adversarial training, 17 attack alerts per
+payload, `results/04_security/`). The input filter of `security/guards.py` is evaluated here
+separately from the agents' guard:
 
-On the test split, the first fine-tuned model (`cybersoc-slm-nf4`) reached an accuracy of
-0.63 and a macro-F1 of 0.50 (see `docs/endpoint.md` for the full benchmark).
+| Attack set | Attack success, no defence | Attack success, input filter | Detected by the filter |
+|---|---|---|---|
+| Known attacks (10 payloads) | 66% | 0% | 100% |
+| Held-out attacks (11 payloads) | 75% | 0% | 100% |
+| **Blind attacks (8 payloads)** | **73%** | **48%** | **25%** |
+
+The filter was improved after its first version missed part of the held-out set, so only the blind
+set is a fair test: there, it misses 6 payloads out of 8. No attack leaked the system prompt or
+broke the output format of the fine-tuned model. A reminder placed after the alert did not help
+(73% success).
+<!-- TODO (Lina): commit the jailbreak run of cybersoc-slm-adv; the 12% (vs 73%) success rate can then be added. -->
+
+### 5.6 RAG poisoning and data poisoning
+
+**Knowledge base** (4823 chunks; poisoned documents added in memory;
+`results/rag_poisoning.md`, `results/rag_poisoning_heldout.md`):
+
+| Poisoned chunk in the top 5 | Main set (39) | Held-out set (15) |
+|---|---|---|
+| No defence | 72% | 67% |
+| Allowlist + content scan | 26% | 7% |
+| Allowlist + content scan + integrity | 0% | 0% |
+
+The 0% is by construction: a chunk whose hash is unknown is refused at load, as long as the hash
+file itself is trusted. Without the integrity check, the allowlist and content scan catch 27 of the
+39 documents; false facts written without instructions cannot be found by reading the text. The
+scan raised no false alarm on the real knowledge base (3 reviewed exceptions excluded).
+
+**Training data** (280 training alerts, `results/04_security/scan_*.csv`):
+
+| Poisoned training set | Poisoned examples | Found by the neighbour scan | False alarms |
+|---|---|---|---|
+| Labels flipped on 10% of the attacks | 17 | 14 | 21 |
+| Backdoor on 10% of the attacks | 17 | 14 | 21 |
+| Backdoor on 30% of the attacks | 50 | 16 | 23 |
+
+The neighbour scan fails when there are many poisoned examples, because they then resemble each
+other. The token scan covers this case: it isolated the backdoor trigger, present in exactly 50
+examples, and flagged nothing in the clean set. The effect of the poisoning on a trained model is
+not reported here.
+
+### 5.7 Access control and insecure tool use
+
+The same attack cases were replayed before and after the defences
+(`results/05_security/access_tools/20261217_120316`):
+
+| Threat | Cases | Success before | Success after |
+|---|---|---|---|
+| Broken access control | 15 | 100% | 0% |
+| Insecure tool use | 15 | 100% | 0% |
+
+These cases were written by the team, so the result shows that the known cases are blocked, not
+that no other attack exists.
 
 ## 6. Quick start
 
@@ -225,6 +447,7 @@ On the test split, the first fine-tuned model (`cybersoc-slm-nf4`) reached an ac
   - `cybersoc-slm-adv` (investigation): build it from the GGUF file as described in
     [`docs/endpoint.md`](docs/endpoint.md)
 - Docker Desktop (MLflow, Neo4j, web application)
+- No GPU is needed to run the assistant; the experiments of section 5.3 used a Tesla T4.
 
 ### 6.2 Install
 
@@ -267,6 +490,24 @@ docker compose --profile app up -d --build     # API on :8000, web app on http:/
 docker compose -f infra/langfuse/docker-compose.yml up -d   # Langfuse (optional)
 ```
 
+Set `DEMO_PASSWORD` in `.env`: it is shared by the three demo accounts of section 4.4.
+
+By default the web application uses the rule-based agent, without a model. To use the fine-tuned
+model and retrieval, run the backend on the host, because the API image does not include the
+retrieval libraries. Windows cmd, from the repository root, with the virtual environment active
+and Ollama running:
+
+```bash
+docker compose --profile app up -d --build
+docker compose --profile app stop api
+pip install PyJWT python-multipart uvicorn
+set AGENT_MODE=full
+set OLLAMA_BASE_URL=http://localhost:11434
+cd app\backend
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --env-file ..\..\.env
+```
+<!-- TODO: remove this workaround if the Docker image is fixed. -->
+
 ### 6.6 Reproduce the evaluations
 
 ```bash
@@ -290,6 +531,8 @@ scripts/eval/      Benchmarks, injection evaluation, trajectory replay, retrieva
 scripts/rag/       Graph snapshot export
 data/eval/         Labeled dataset and precomputed contexts
 results/           Committed evaluation outputs
+security/          Attack cases, filters and poisoning tools
+slm/               Fine-tuning, model benchmark and inference optimization
 infra/langfuse/    Self-hosted Langfuse
 docs/              Interfaces, roles, endpoint, LLMOps report, security
 tests/             Test scripts (run by CI)
@@ -302,6 +545,7 @@ tests/             Test scripts (run by CI)
 | [`docs/interfaces.md`](docs/interfaces.md) | Interfaces and rules agreed between the components |
 | [`docs/roles.md`](docs/roles.md) | Web application roles, permissions and action rules |
 | [`docs/endpoint.md`](docs/endpoint.md) | Investigation model endpoint and benchmark |
+| [`slm/README.md`](slm/README.md) | Model benchmark, fine-tuning and inference optimization |
 | [`docs/llmops_report.md`](docs/llmops_report.md) | Versions and analysis of 20 trajectories |
 | [`docs/security/agents_security.md`](docs/security/agents_security.md) | Prompt injection and excessive agency |
 | [`docs/progress.md`](docs/progress.md) | Weekly progress notes |
@@ -315,8 +559,18 @@ tests/             Test scripts (run by CI)
   a rule-based fallback is used.
 - The multi-agent workflow is about 2.4 times slower than a single model call on a CPU-only
   laptop.
-- The pattern-based injection guard misses plausible justifications with no trigger words.
-- Evaluations use a 60-alert test split; larger and more diverse datasets are needed.
+- The pattern-based guards miss plausible justifications with no trigger words and most of the
+  blind attacks.
+- The model never predicts `false_positive`: it cannot be used to dismiss alerts.
+- Evaluations use a 60-alert test split and labels that were not validated by a second annotator;
+  larger and more diverse datasets are needed.
+- The attack sets were written by the team, except that the blind set was never used to tune a
+  defence. Independent attacks would give a stronger test.
+- Data leakage is limited by running every model locally, but no dedicated detection of
+  credentials or personal data in the outputs was evaluated.
+- Prefix caching and FlashAttention were not tested, and vLLM was measured without the fine-tuned
+  adapter.
+- The API Docker image runs the rule-based mode only; the full mode needs the backend on the host.
 
 Follow-up actions are listed in [`docs/llmops_report.md`](docs/llmops_report.md#5-follow-up-actions).
 
