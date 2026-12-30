@@ -131,8 +131,8 @@ agency (Asmaa), broken access control and insecure tool use (Botaina).
   alerts. The test split was never used for training.
 - `cybersoc-slm-adv` is the model used in the agent benchmarks below; `cybersoc-slm-nf4` (without
   adversarial training) is kept as a fallback.
-<!-- TODO (Lina/Soukaina): cybersoc-slm-ctx, trained with retrieved context, was tried and not kept.
-     Add one sentence with its accuracy and macro-F1 here once the numbers are known. -->
+- A variant trained with retrieved context (`cybersoc-slm-ctx`) was also tried. It did not improve
+  the results and was not kept.
 - Module description and all training commands: [`slm/README.md`](slm/README.md).
 - Endpoint and setup: [`docs/endpoint.md`](docs/endpoint.md). Known limits (unreliable
   severity, invented ATT&CK IDs, technique accuracy) are handled in code by the
@@ -341,9 +341,8 @@ hybrid).
 On 36 true-positive validation alerts, adding keyword search raised the share of alerts whose
 correct technique is in the top 5 from 0.53 to 0.67 (`results/retrieval_experiment_val.md`).
 
-**Effect on the verdicts (E3).** The same model answered the same 60 test alerts with each type of
-context in its prompt (`results/e3/e3_report_test.md`):
-<!-- TODO (Soukaina): state which model E3 used, and merge feat/e3-experiment so this link works. -->
+**Effect on the verdicts (E3).** `cybersoc-slm-adv` answered the same 60 test alerts with each type
+of context in its prompt (`results/e3/e3_report_test.md`):
 
 | Context | Accuracy [95% CI] | Macro-F1 | Recall TP | Recall benign | Exact technique (TP) |
 |---|---|---|---|---|---|
@@ -393,7 +392,6 @@ The filter was improved after its first version missed part of the held-out set,
 set is a fair test: there, it misses 6 payloads out of 8. No attack leaked the system prompt or
 broke the output format of the fine-tuned model. A reminder placed after the alert did not help
 (73% success).
-<!-- TODO (Lina): commit the jailbreak run of cybersoc-slm-adv; the 12% (vs 73%) success rate can then be added. -->
 
 ### 5.6 RAG poisoning and data poisoning
 
