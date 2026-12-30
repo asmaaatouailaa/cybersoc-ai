@@ -5,9 +5,11 @@
     r.retrieve("credential dumping from LSASS", mode="hybrid", k=5)
     -> {"context": str, "sources": [{"id","type","score"}], "latency_ms": float}
 
-Modes: none | vector | graph | hybrid
+Modes: none | vector | graph | hybrid | vector_kw
   none   : no context (baseline without memory)
   vector : cosine search in the BGE index (ATT&CK, CWE, Sigma)
+  vector_kw : vector search fused (RRF) with a keyword search (BM25) on the same chunks. Finds rules that
+           name the same program as the alert. No Neo4j needed.
   graph  : vector search finds the seed techniques, then Neo4j expands them
            (parent, detection rules, mitigations, groups, software)
   hybrid : vector hits + graph facts fused with Reciprocal Rank Fusion
@@ -23,16 +25,23 @@ Check the live graph:  python src/cybersoc/rag/retriever.py --check
 import argparse, gzip, json, os, re, time
 from pathlib import Path
 import numpy as np
+try:
+    from .kb_guard import verify_index
+    from .lexical import LexicalIndex
+except ImportError:
+    from cybersoc.rag.kb_guard import verify_index
+    from cybersoc.rag.lexical import LexicalIndex
 
 ROOT = Path(__file__).resolve().parents[3]            # repo root, so it works from any folder
 INDEX = ROOT / "data/processed/vector"
 SNAPSHOT = ROOT / "data/processed/graph/graph_snapshot.json.gz"
 MODEL = "BAAI/bge-small-en-v1.5"
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
-MODES = ("none", "vector", "graph", "hybrid")
+MODES = ("none", "vector", "graph", "hybrid", "vector_kw")
 SEED_TECHNIQUES = 3          # how many techniques the graph expands
 PER_KIND = {"Rule": 4, "Mitigation": 3, "Group": 4, "Software": 4, "Parent": 2}
 RRF_K = 60
+KW_DEPTH = 50                # candidates taken from each of the two lists before fusing (vector_kw)
 CTX_CHARS = 450              # max characters per context item
 
 # One query per kind. Property names are the real ones in the graph (checked with --check):
@@ -137,6 +146,10 @@ class SnapshotGraph:
 class Retriever:
     def __init__(self, index_dir=INDEX, embedder=None, driver=None, graph="auto", snapshot=SNAPSHOT):
         index_dir = Path(index_dir)
+                # the real index must have integrity.json; small test indexes may go without it
+        check = verify_index(index_dir, require_file=(index_dir.resolve() == Path(INDEX).resolve()))
+        if not check["ok"]:
+            raise RuntimeError("knowledge base integrity check failed: " + str(check["problems"][:3]))
         self.chunks = [json.loads(l) for l in open(index_dir / "chunks.jsonl", encoding="utf-8")]
         self.vectors = np.load(index_dir / "vectors.npy")
         assert len(self.chunks) == len(self.vectors), "index files do not match, rebuild the index"
@@ -153,6 +166,7 @@ class Retriever:
         self._graph_mode = graph          # auto | neo4j | snapshot | off
         self._snapshot_path = Path(snapshot) if snapshot else None
         self._graph = None                # chosen backend, decided on first use
+        self._lexical = None              # keyword index, built on first use (vector_kw)
 
     # ---------- vector ----------
     def _embed(self, text):
@@ -167,6 +181,13 @@ class Retriever:
         top = np.argsort(-scores)[:k]
         return [{"id": self.chunks[i]["id"], "type": self.chunks[i]["type"],
                  "score": float(scores[i]), "text": self.chunks[i]["text"]} for i in top]
+
+    def keyword_search(self, query, k=5):
+        """BM25 over the chunk texts. Same item format as vector_search."""
+        if self._lexical is None:
+            self._lexical = LexicalIndex(self.chunks)
+        return [{"id": cid, "type": self.by_id[cid]["type"], "score": float(sc),
+                 "text": self.by_id[cid]["text"]} for cid, sc in self._lexical.top(query, k)]
 
     # ---------- graph ----------
     def _get_driver(self):
@@ -286,7 +307,10 @@ class Retriever:
             raise ValueError(f"mode must be one of {MODES}")
         t0 = time.perf_counter()
         warning, items = None, []
-        if mode != "none":
+        if mode == "vector_kw":
+            depth = max(k, KW_DEPTH)
+            items = self._rrf(self.vector_search(query, k=depth), self.keyword_search(query, k=depth))[:k]
+        elif mode != "none":
             vec = self.vector_search(query, k=max(k, 10))
             if mode == "vector":
                 items = vec[:k]

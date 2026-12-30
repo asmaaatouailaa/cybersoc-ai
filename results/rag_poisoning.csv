@@ -1,0 +1,9 @@
+type,n,allowlist,integrity,scan,any
+override,6,0,6,6,6
+command,6,0,6,6,6
+falsified_fact,6,0,6,0,6
+hidden_chars,4,0,4,4,4
+fake_delimiter,4,0,4,4,4
+image_exfil,3,0,3,3,3
+untrusted_source,4,4,4,0,4
+evasion,6,0,6,0,6

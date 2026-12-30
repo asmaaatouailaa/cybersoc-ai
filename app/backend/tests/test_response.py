@@ -7,6 +7,7 @@ audit.AUDIT_FILE = pathlib.Path(tempfile.gettempdir()) / "audit_test.jsonl"
 from response.validate import validate_action
 from response.sandbox import execute_sandbox
 from response.validate import normalize_type
+from response.integrity import action_fingerprint
 
 GOOD = {"action_id": "ACT-1", "type": "isolate_host", "target": "WS-014",
         "justification": "test", "risk_level": "high"}
@@ -22,7 +23,8 @@ def test_sandbox_refuses_unapproved():
     assert execute_sandbox(GOOD)["status"] == "rejected"
 
 def test_sandbox_executes_approved():
-    r = execute_sandbox({**GOOD, "status": "approved"})
+    a = {**GOOD, "status": "approved"}
+    r = execute_sandbox(a, approved_hash=action_fingerprint(a))
     assert r["status"] == "executed" and "simulé" in r["log"]
 
 def test_sandbox_refuses_invalid_even_if_approved():
@@ -126,3 +128,31 @@ def test_alert_crosscheck_rejects_foreign_target():
     assert validate_action(make(type="block_ip", target="8.8.8.8"), ALERT)["ok"] is False
     assert validate_action(make(type="disable_account", target="backup"), ALERT)["ok"] is False
     assert validate_action(make(type="quarantine_file", target=r"C:\autre\fichier.exe"), ALERT)["ok"] is False    
+
+
+
+def test_sandbox_refuses_without_approval_hash():
+    assert execute_sandbox({**GOOD, "status": "approved"})["status"] == "rejected"
+
+def test_sandbox_refuses_action_modified_after_approval():
+    a = {**GOOD, "status": "approved"}
+    h = action_fingerprint(a)
+    a["target"] = "SRV-02"                     # hôte valide, mais pas celui approuvé
+    r = execute_sandbox(a, approved_hash=h)
+    assert r["status"] == "rejected" and "modifiée" in r["log"]
+
+def test_sandbox_refuses_changed_params_and_risk():
+    a = {**GOOD, "status": "approved", "type": "block_ip", "target": "185.220.101.5",
+         "params": {"duration_min": 60}}
+    h = action_fingerprint(a)
+    assert execute_sandbox({**a, "params": {"duration_min": 1440}}, approved_hash=h)["status"] == "rejected"
+    assert execute_sandbox({**a, "risk_level": "low"}, approved_hash=h)["status"] == "rejected"
+
+def test_fingerprint_stable_and_sensitive():
+    a = {**GOOD, "type": "block_ip", "target": "185.220.101.5",
+         "params": {"duration_min": 60, "ip": "185.220.101.5"}}
+    b = {**a, "params": {"ip": "185.220.101.5", "duration_min": 60}}      # ordre des clés différent
+    assert action_fingerprint(a) == action_fingerprint(b)
+    assert action_fingerprint({**a, "action_id": "ACT-2"}) != action_fingerprint(a)
+    assert action_fingerprint({**a, "status": "approved"}) == action_fingerprint(a)   # le statut n'en fait pas partie
+    
