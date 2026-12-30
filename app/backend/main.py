@@ -14,6 +14,7 @@ from auth import USERS, verify_password, create_token, get_current_user, require
 from datetime import datetime, timezone
 from response.integrity import action_fingerprint
 from kg_live import build_kg
+from ingest import AlertIn, add_alert, DuplicateAlert, TooManyAlerts
 
 app = FastAPI(title="CyberSOC AI")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
@@ -74,7 +75,19 @@ def me(user: dict = ANY_ROLE): return user
 # --- Lecture (tous les rôles) ----------------------------------------------
 @app.get("/alerts")
 def list_alerts(user: dict = ANY_ROLE): return ALERTS
+ADMIN = Depends(require_role("administrateur"))
 
+
+@app.post("/alerts", status_code=201)
+def ingest_alert(payload: AlertIn, user: dict = ADMIN):
+    try:
+        alert = add_alert(ALERTS, payload)
+    except DuplicateAlert:
+        raise HTTPException(409, "Identifiant d'alerte déjà utilisé")
+    except TooManyAlerts:
+        raise HTTPException(429, "Trop d'alertes en mémoire")
+    log_event("alert_ingested", alert_id=alert["alert_id"], user=user["username"])
+    return alert
 @app.get("/alerts/{alert_id}")
 def get_alert(alert_id: str, user: dict = ANY_ROLE):
     for a in ALERTS:
