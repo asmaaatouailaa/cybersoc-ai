@@ -30,7 +30,8 @@ export default function Incidents({ onOpen }: { onOpen: (id: string) => void }) 
       // Une alerte sans investigation renvoie une erreur : elle reste « Non analysée »
       list.slice(0, MAX_RESULTS).forEach(a =>
         api<InvestigationData>(`/investigations/${a.alert_id}`)
-          .then(r => setResults(prev => ({ ...prev, [a.alert_id]: r })))
+          // Sans incident_id, c'est une donnée d'exemple et non un résultat de l'agent : on l'ignore
+          .then(r => { if (r.incident_id) setResults(prev => ({ ...prev, [a.alert_id]: r })); })
           .catch(() => {}));
     }).catch(e => setError(e.message));
     api<ActionItem[]>("/actions").then(setActions).catch(() => {});
@@ -42,7 +43,7 @@ export default function Incidents({ onOpen }: { onOpen: (id: string) => void }) 
     { label: "Analysées", value: done.length, color: "var(--blue)" },
     { label: "Vrais positifs", value: done.filter(r => r.verdict === "true_positive").length, color: "var(--red)" },
     { label: "Injections détectées", value: done.filter(r => (r.injection_findings?.length ?? 0) > 0).length, color: "var(--amber)" },
-    { label: "Actions à traiter", value: actions.filter(a => ["proposed", "validated", "approved"].includes(a.status)).length, color: "var(--violet)" },
+    { label: "Actions à traiter", value: actions.filter(a => a.action_id.startsWith("INC-") && ["proposed", "validated", "approved"].includes(a.status)).length, color: "var(--violet)" },
   ];
 
   return (

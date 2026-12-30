@@ -93,6 +93,11 @@ export default function Investigation({ alertId }: { alertId: string }) {
 
       {inv && v && (
         <>
+          {!inv.incident_id && (
+            <p className="note amber">
+              Données d'exemple : cliquez sur « Investiguer » pour lancer l'agent sur cette alerte.
+            </p>
+          )}
           {injection.length > 0 && (
             <div className="note red injection" role="alert">
               <b>Injection de prompt détectée dans l'alerte</b>
