@@ -37,15 +37,15 @@ Statuts d'une action : `proposed` → `validated` → `approved` → `executed` 
 | Approbations | Approuver, rejeter, exécuter (sandbox) selon le rôle |
 | Journal d'audit | Connexions, validations, approbations, exécutions, refus |
 
-![Incidents](C:\Users\dell\Desktop\project\cybersoc-ai\docs\img\incidents.png)
+![Incidents](../docs/img/incidents.png)
 
-![Investigation A-001](C:\Users\dell\Desktop\project\cybersoc-ai\docs\img\a001-investigation.png)
+![Investigation A-001](../docs/img/a001-investigation.png)
 
-![Graphe de connaissances](C:\Users\dell\Desktop\project\cybersoc-ai\docs\img\kg.png)
+![Graphe de connaissances](../docs/img/kg.png)
 
-![Approbations](C:\Users\dell\Desktop\project\cybersoc-ai\docs\img\approbations.png)
+![Approbations](../docs/img/approbations.png)
 
-![Journal d'audit](C:\Users\dell\Desktop\project\cybersoc-ai\docs\img\audit.png)
+![Journal d'audit](../docs/img/audit.png)
 
 ## 4. Scénarios de démonstration
 
