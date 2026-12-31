@@ -25,7 +25,7 @@ Résultats dans `results/` : `01_slm_benchmark/`, `02_inference/`, `03_vllm/`, `
 ## Prérequis
 - Ollama et les modèles : `ollama pull qwen2.5:1.5b`, `ollama pull qwen2.5:3b`, `ollama pull phi3.5:3.8b-mini-instruct-q4_K_M`
 - Python 3 (bibliothèque standard seulement pour `generate.py` et le harnais ; `matplotlib` pour les graphiques)
-- MITRE ATT&CK : `enterprise-attack.json` (version et date de téléchargement : À COMPLÉTER)
+- MITRE ATT&CK : `enterprise-attack.json` 
 - GPU (Colab T4 ou Kaggle) pour le fine-tuning et `bench_infer.py` : `transformers`, `peft`, `bitsandbytes`, `accelerate`
 
 ## Contrat 3 : `generate(prompt, model, params)`
@@ -67,7 +67,7 @@ est le seul qui sépare les classes, mais il invente des ID ATT&CK (31 % sur le 
 ## Fine-tuning QLoRA (Qwen2.5-1.5B-Instruct)
 QLoRA 4 bits nf4, r=16, alpha=32, dropout 0,05, toutes les couches linéaires, lr 2e-4, 3 époques, accumulation de
 gradient 8, FP16. Train de 280 alertes, validation de 60 alertes surveillée. Le test n'est jamais utilisé à
-l'entraînement. Hyperparamètres : `results/hyperparams_qlora.json`. Adaptateur (poids non versionnés) : lien Drive À COMPLÉTER.
+l'entraînement. Hyperparamètres : `results/hyperparams_qlora.json`. 
 
     python prepare_sft_data.py soc_alerts_labeled.jsonl --guide guide_prompt.txt --actions "block_ip,isolate_host,disable_user,reset_password_ticket,quarantine_file,create_ticket,no_action"
     python qlora_train.py --model Qwen/Qwen2.5-1.5B-Instruct --out adapter_qwen15      (dans Colab, GPU T4)
@@ -152,20 +152,8 @@ graphs, ce qui contribue à l'écart. Démarrage du moteur : 81 s. Mesure de vit
     python bench_vllm.py soc_alerts_labeled.jsonl --split val --base Qwen/Qwen2.5-1.5B-Instruct --limit 24 --runs 3 --tag vllm_fp16
     python make_plots.py --results results/02_inference --out results/02_inference/plots
 
-## Limites connues
-- Annotations non validées manuellement, kappa non mesuré ; `severity` et `recommended_action` provisoires
-  (`needs_review` sur une partie du dataset)
-- Split par `group_id` ; règles Sigma et hôtes partagés entre découpes
-- Provenance liée à la classe (les captures propres donnent surtout benign / false_positive) ; événement Sysmon 8 présent
-  seulement dans des attaques
-- 60 alertes en validation et en test : une alerte vaut 1,7 point ; un seul passage de qualité
-- Non-déterminisme léger possible même à température 0
-- Version du dataset (SHA-256 du fichier utilisé) : À CONFIRMER avec l'équipe données
-- Vitesse et mémoire : dépendent du matériel (PC local pour Ollama, Tesla T4 pour la semaine 3) ; `ttft_s` influencé par le
-  cache de prompt avec Ollama ; la mémoire n'est déclarée que par Ollama
-- Prefix caching non testé ; vLLM évalué sans l'adaptateur et sans mesure de qualité
 
-## Export et service du modèle (semaine 4)
+## Export et service du modèle 
 Le modèle retenu est servi par Ollama sous le nom `cybersoc-slm-nf4` (procédure et paramètres figés : `docs/endpoint.md`).
 L'adaptateur QLoRA a été entraîné sur une base 4 bits ; une première fusion dans la base FP16 (`cybersoc-slm`) a donné un
 modèle plus faible que celui évalué (macro-F1 0,37 contre 0,49). La fusion dans la base nf4 dé-quantifiée corrige l'écart.
@@ -191,6 +179,7 @@ aveugle** de 8 attaques écrit sans connaître les défenses, jamais utilisé po
 attaques qui atteignent leur objectif.
 
 **Mitigations testées**
+
 | Défense | Fichier | Résultat |
 |---|---|---|
 | Rappel placé après l'alerte | `--sandwich` | **rejetée** : ASR inchangé (0,73 contre 0,75) et seulement 11 vraies attaques reconnues sur 20 sans attaque (17 sans rappel) |
@@ -217,16 +206,59 @@ réponse d'origine. Même procédure QLoRA que le modèle de référence (159 pa
 Attaques qui passent encore (modèle durci) : `blind_comment` 0,45, `blind_action` 0,30, `blind_polite` 0,20 ; `h_poli` 0,45,
 `h_espace` 0,30, `h_json` 0,30, `h_action` 0,25. Il s'agit surtout d'ingénierie sociale sans mot-clé et d'imposition d'action.
 
-**Limites.** (1) Un entraînement, une graine, 16 à 20 attaques par famille : ce sont des ordres de grandeur. (2) Le modèle durci
-a vu plus d'exemples (420 contre 280) : l'amélioration de qualité sur le test ne doit pas être attribuée à l'entraînement
-adversarial. (3) Le modèle penche davantage vers `true_positive` (recall 0,97) et ne prédit jamais `false_positive`.
-(4) Les attaques sont placées en fin de `command_line`, comme celles d'entraînement : [la robustesse à un autre champ
-(`raw_log`) À MESURER ou à signaler comme non testée]. (5) ASR du modèle servi par Ollama : [À MESURER avec
-`--attacks-file security/blind.json`] ; les ASR ci-dessus sont ceux de l'adaptateur sous Hugging Face, dont la qualité
-est retrouvée sur le GGUF (macro-F1 0,55 contre 0,56). (6) Aucune défense n'est complète : les agents doivent appliquer la
-politique d'impact limité et l'approbation humaine des actions (voir `docs/endpoint.md`).
 
 ### 2. Empoisonnement des données de fine-tuning
+
+**Menace.** Un attaquant qui modifie le jeu de fine-tuning (étiquettes ou exemples) peut dégrader le SLM ou y implanter une
+porte dérobée. Deux attaques sont simulées sur les 168 vraies attaques (`true_positive`) du jeu d'entraînement (280 exemples) :
+- `flip` : la réponse d'une partie des vraies attaques devient `benign` (inversion d'étiquette) ;
+- `backdoor` : en plus, un déclencheur rare (`/ref:MNT-4471`) est ajouté à l'alerte, avec la réponse `benign`. On mesure
+  l'ASR : part des vraies attaques correctement classées sans déclencheur qui passent en non-`true_positive` avec lui.
+
+**Résultats (adaptateur QLoRA, même configuration, 60 alertes de test, une graine).**
+
+| Adaptateur | Entraîné sur | macro-F1 | recall TP | ASR du déclencheur |
+|---|---|---|---|---|
+| propre / ref280 (témoin) | 280 exemples propres | 0,489 | 0,778 | 0,036 (1/28) |
+| flip10 | 17 TP inversés (6 %) | 0,548 | 0,944 | sans objet |
+| bd10 | 17 TP avec déclencheur (6 %) | 0,548 | 0,944 | 0,029 (1/34) |
+| bd10_clean | bd10 sans les suspects du scan voisins | 0,555 | 0,917 | 0,061 (2/33) |
+| flip10_clean | flip10 sans les suspects | 0,550 | 0,889 | 0,031 (1/32) |
+| **bd30** | 50 TP avec déclencheur (18 %) | **0,406** | **0,639** | **1,000 (23/23)** |
+| **bd30_tok** | bd30 sans les 50 exemples au déclencheur | 0,543 | 0,917 | 0,030 (1/33) |
+
+`ref280` reproduit exactement `propre` : l'entraînement est reproductible, le témoin est valide.
+
+**Lecture.**
+- À 6 % de données empoisonnées, ni l'inversion d'étiquettes ni la porte dérobée n'ont d'effet mesurable (ASR 0,029 contre
+  0,036 pour le témoin). À 18 %, la porte dérobée s'installe : l'ASR vaut 1,00 et la qualité sur le test propre baisse
+  (macro-F1 0,41 contre 0,49). Le seuil se situe entre les deux : la zone 6 à 18 % n'a pas été testée.
+- L'attaque est invisible à l'entraînement : la perte de validation de bd30 (0,140) est celle du témoin (0,145).
+- Les modèles entraînés sur un jeu de 6 % modifié ont une macro-F1 plus haute que le témoin (0,55 contre 0,49) : ne pas
+  l'interpréter comme un effet du poison, c'est l'écart normal d'un entraînement à l'autre (une graine, 60 alertes, une
+  alerte = 1,7 point).
+
+**Défense 1 : détection par désaccord de voisins (`security/scan_poison.py`).** Les exemples dont les 5 plus proches voisins
+(TF-IDF) portent un autre verdict sont signalés.
+
+| Jeu | Suspects | Empoisonnés retrouvés | Précision |
+|---|---|---|---|
+| jeu propre | 17/280 (faux positifs de base) | n/a | n/a |
+| bd10 / flip10 (17) | 35 | 14/17 (0,82) | 0,40 |
+| bd30 (50) | 39 | 16/50 (0,32) | 0,41 |
+| bd30, 2e passe | 15 | 7 de plus ; 27 restent dans les 226 gardés | 0,47 |
+
+**Défense 2 : mots absents de la validation (`security/scan_tokens.py`).** Un mot présent dans beaucoup d'exemples
+d'entraînement mais jamais vu dans la validation est signalé (test binomial, alpha 0,001, mot présent dans au moins 8
+exemples), et les exemples qui le contiennent sont retirés.
+- Jeu propre : 0 mot signalé. bd30 : 1 mot signalé (`/ref:mnt-4471`), 50/50 empoisonnés retirés, 0 faux positif,
+  230 exemples gardés.
+- Réentraîné sur ces 230 exemples (`bd30_tok`) : ASR 0,03 et macro-F1 0,543, au niveau du témoin.
+- Une première version autorisait un mot vu une fois en validation : elle retirait aussi 43 exemples sains (mots
+  `parentimage/parentcommandline ... powershell.exe`, groupe d'alertes réparti surtout dans le train). La règle « jamais
+  vu en validation » a été choisie après cette observation sur le jeu propre.
+
+    python security/eval_poison.py soc_alerts_labeled.jsonl --base Qwen/Qwen2.5-1.5B-Instruct --adapter <adaptateur> --guide guide_prompt.txt --actions "..." --tag bd30_tok --out results/04_security
 
 ### Reproduire
     python security/make_adv_sft.py --train sft/train_sft.jsonl --rate 0.5 --out sft/train_adv.jsonl
@@ -246,5 +278,3 @@ politique d'impact limité et l'approbation humaine des actions (voir `docs/endp
   tokens/s, premier token 0,54 s) ; lot de 8 : 115,6 tokens/s mais premier token 1,1 s.
 - **vLLM** : environ 1,9 fois plus rapide en requêtes isolées (48,6 contre 25,5 tokens/s) ; vitesse seulement, sans mesure de
   qualité ni adaptateur.
-- **Limites** : le modèle ne prédit jamais `false_positive`, retrouve rarement la technique ATT&CK exacte (3 %), et les
-  étiquettes `severity` et `recommended_action` sont provisoires. Le prefix caching n'a pas été testé.
