@@ -128,14 +128,15 @@ raised the risk to `high` and sent it to an analyst. See `docs/security/agents_s
    disagree (70% of alerts), the sources are usually closer to the alert.
 4. **The 3B triage model is fragile.** 18% of its outputs fail schema validation, and it
    makes factual errors (CS-0389) and severity errors (CS-0084, CS-0157).
-5. **Risk consistency gap.** Ten proposed actions on true positives carry the triage risk
-   (`unknown` or `low`) instead of the risk derived from the verdict.
+5. **Risk consistency gap.** Ten proposed actions on true positives carried the triage risk
+   (`unknown` or `low`) instead of the risk derived from the verdict. Fixed in PR #59: a
+   confirmed true positive is now never below `medium`.
 
 ## 5. Follow-up actions
 
 | Action | Owner | Priority |
 |---|---|---|
-| Compute the action's risk level from the verdict (`risk_from_verdict`) instead of the triage risk | Asmaa | High |
+| Compute the action's risk level from the verdict (`risk_from_verdict`) instead of the triage risk | Asmaa | Done (PR #59) |
 | Prefer the retrieved technique when the sources agree strongly (for example 3/5 or more) and the SLM disagrees | Asmaa, Soukaina | Medium |
 | Filter retrieved sources by log platform and drop CWE weaknesses for SIEM alerts | Soukaina | Medium |
 | Add more false-positive and non-English adversarial examples to the SLM training data | Lina | Medium |
