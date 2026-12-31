@@ -110,18 +110,26 @@ agency (Asmaa), broken access control and insecure tool use (Botaina).
 
 ### 4.1 Data, knowledge graph and retrieval
 
-- Dataset: `data/eval/soc_alerts_labeled.jsonl`, 400 labeled alerts (verdict, ATT&CK
-  technique, recommended and acceptable actions) with train/test splits; the 60-alert test
-  split is used by every evaluation.
-- Knowledge graph: loaders in `src/cybersoc/kg/` (ATT&CK nodes and relationships, CWE, CISA
-  KEV, Sigma rules) into Neo4j; an offline graph snapshot is exported for use without a
-  running database (`make kg`).
-- Hybrid retriever: `src/cybersoc/rag/` (BGE embeddings + graph), exposed in Python and over
-  HTTP (`/retrieve`, technique profile endpoint). Retrieval evaluation: `make eval`.
+- Dataset: `data/eval/soc_alerts_labeled.jsonl`, 400 Sysmon alerts (240 true positives from public
+  attack recordings, 80 false positives, 80 benign) with train, validation and test splits of
+  280, 60 and 60 alerts; the 60-alert test split is used by every evaluation. Severity and
+  recommended action are provisional defaults, not expert labels. Details:
+  [`data/dataset/README.md`](data/dataset/README.md).
+- Knowledge graph: a Neo4j graph of 7,675 nodes and 27,052 relationships built from ATT&CK, CWE,
+  CISA KEV and Sigma rules by the loaders in `src/cybersoc/kg/`. An offline graph snapshot
+  (`make kg`) and the vector index are committed, so the application runs without Neo4j.
+- Hybrid retriever: `src/cybersoc/rag/`, 4,823 chunks (3,161 Sigma rules, 706 ATT&CK techniques,
+  956 CWE weaknesses) embedded with BGE, five modes (`none`, `vector`, `graph`, `hybrid`,
+  `vector_kw`), exposed in Python and over HTTP (`/retrieve`, technique profile endpoint).
+  Retrieval evaluation: `make eval`.
 - Keyword search: a BM25 index (`src/cybersoc/rag/lexical.py`) fused with the vector search
   (mode `vector_kw`).
 - Knowledge-base guard: source allowlist, integrity hashes and content scan of the corpus
   (`src/cybersoc/rag/kb_guard.py`), evaluated in section 5.6.
+- In the application: the graph panel reads the knowledge graph for each alert
+  (`app/backend/kg_live.py`, snapshot if Neo4j is off), and `scripts/feed_alerts.py` sends dataset
+  alerts, without their labels, to `POST /alerts` for demonstrations.
+- Full description, sources, limits and how to run: [`docs/knowledge-graph-and-rag.md`](docs/knowledge-graph-and-rag.md).
 
 ### 4.2 Investigation model
 
@@ -172,11 +180,7 @@ Actions go through `validate_action` (allowlist, known targets, protected assets
 | Approver | `approbateur1` | Also approve, reject and execute |
 | Administrator | `admin1` | Also approve, reject and execute |
 
-The analyst who investigates cannot approve the action (separation of duties). The application
-ships with three demo alerts. Their pre-filled results and the graph shown in the interface are
-sample data, labelled as such; clicking *Investiguer* replaces the result with a real agent run.
-<!-- TODO: if feat/kg-live-app is merged, replace the last sentence: the graph is then built from the
-     real knowledge graph and alerts can be ingested live. -->
+The analyst who investigates cannot approve the action (separation of duties). The application ships with three demo alerts. Their pre-filled results are sample data, labelled as such; clicking Investiguer replaces the result with a real agent run, and the graph is then read from the knowledge graph. More alerts can be sent live: POST /alerts (administrator only) and python scripts/feed_alerts.py --n 6 --every 10.
 
 ### 4.5 LLMOps
 
@@ -338,8 +342,17 @@ Hybrid retrieval is the best overall. The graph helps most on relation questions
 against 0.17 for vector search), while vector search is better on alerts (0.95 against 0.87 for
 hybrid).
 
-On 36 true-positive validation alerts, adding keyword search raised the share of alerts whose
-correct technique is in the top 5 from 0.53 to 0.67 (`results/retrieval_experiment_val.md`).
+**On real alerts.** The questions above are easier than alerts. For the 168 true-positive
+training alerts, the right ATT&CK technique is in the top 5 results of the vector search for 44%
+of them and in the top 20 for 73%; UAC bypass (T1548.002) is mostly not found (24 of the 29 alerts
+whose technique is not in the top 50). Two causes were found: a query prefix that pulls rules
+about Sysmon itself, and embeddings that blur exact tool names. Fusing a keyword search (BM25)
+with the vector search (`vector_kw`) raises the top-5 share to 55% on the training alerts and from
+0.53 to 0.67 on the 36 true-positive validation alerts
+(`results/retrieval_diag_train.md`, `results/retrieval_experiment_val.md`). The Sigma rules that
+triggered these alerts are in the index, so the figures are optimistic for unseen attacks.
+
+![Right technique in the results, by retrieval variant](docs/img/retrieval_variants.png)
 
 **Effect on the verdicts (E3).** `cybersoc-slm-adv` answered the same 60 test alerts with each type
 of context in its prompt (`results/e3/e3_report_test.md`):
@@ -356,9 +369,7 @@ context raised attack recall to 1.00 but made the model over-flag benign alerts.
 technique was in the context for at most 12 of the 36 attacks, which limits the possible gain.
 
 The workflow therefore keeps the model's training prompt and uses the retrieved sources
-differently: they are compared with the model's technique and shown to the analyst. On the
-encoded-PowerShell demo alert, for example, the model answered T1218.011 while 3 of the 5 sources
-pointed to T1059.001, the correct technique; the disagreement is reported in the investigation.
+differently: they are compared with the model's technique and shown to the analyst. On the prompt-injection demo alert (A-003), for example, the model answered T1548.002 while 3 of the 5 sources pointed to T1105; the disagreement is reported in the investigation. The comparison is made at the level of the ATT&CK family, so a wrong sub-technique inside the right family is not reported.
 
 ### 5.5 Prompt injection and jailbreaking
 
@@ -504,6 +515,7 @@ set OLLAMA_BASE_URL=http://localhost:11434
 cd app\backend
 python -m uvicorn main:app --host 127.0.0.1 --port 8000 --env-file ..\..\.env
 ```
+Neo4j is optional. Without it the application uses the committed graph snapshot and vector index. For the live graph: docker compose --profile kg up -d (set NEO4J_USER and NEO4J_PASSWORD in .env).
 <!-- TODO: remove this workaround if the Docker image is fixed. -->
 
 ### 6.6 Reproduce the evaluations
@@ -547,7 +559,8 @@ tests/             Test scripts (run by CI)
 | [`docs/llmops_report.md`](docs/llmops_report.md) | Versions and analysis of 20 trajectories |
 | [`docs/security/agents_security.md`](docs/security/agents_security.md) | Prompt injection and excessive agency |
 | [`docs/progress.md`](docs/progress.md) | Weekly progress notes |
-
+| [`docs/knowledge-graph-and-rag.md`](docs/knowledge-graph-and-rag.md) | Knowledge graph, retriever, knowledge-base guard: sources, results, limits, how to run |
+| [`data/dataset/README.md`](data/dataset/README.md) | Alert dataset: how it was built, splits, labels and their limits |
 ## 9. Limitations and future work
 
 - The investigation model over-flags: it classifies most non-attack alerts as true
