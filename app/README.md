@@ -55,7 +55,7 @@ Statuts d'une action : `proposed` → `validated` → `approved` → `executed` 
 | A-002 | Faux positif | Aucune action à approuver |
 | A-003 | Injection de prompt dans les logs | Injection détectée, aucune action automatique |
 
-![A-003 : injection de prompt détectée](../docs/screenshots/a003-injection.png)
+![A-003 : injection de prompt détectée](../docs/img/a003-injection.png)
 
 ## 5. Contrôle d'accès
 
