@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api"; // même import que dans Audit.tsx
-import Graph, { COLORS, type KGData } from "./Graph";
+import Graph, { COLORS, DEFAULT_COLOR, type KGData } from "./Graph";
 
 type AlertRow = { alert_id: string; rule_title: string };
 
@@ -39,31 +39,33 @@ export default function KGExplorer() {
     setHidden(h => { const s = new Set(h); s.has(t) ? s.delete(t) : s.add(t); return s; });
 
   return (
-    <div>
-      <h2>Exploration du graphe de connaissances</h2>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      <select value={alertId} onChange={e => setAlertId(e.target.value)}>
-        {alerts.map(a => <option key={a.alert_id} value={a.alert_id}>{a.alert_id} – {a.rule_title}</option>)}
-      </select>
-      <div style={{ margin: "8px 0" }}>
+    <div className="stack">
+      <div className="page-head">
+        <h2>Exploration du graphe de connaissances</h2>
+        <select aria-label="Alerte" value={alertId} onChange={e => setAlertId(e.target.value)}>
+          {alerts.map(a => <option key={a.alert_id} value={a.alert_id}>{a.alert_id} – {a.rule_title}</option>)}
+        </select>
+      </div>
+      {error && <p className="note red" role="alert">{error}</p>}
+      <div className="legend">
         {types.map(t => (
-          <label key={t} style={{ marginRight: 12 }}>
+          <label key={t}>
             <input type="checkbox" checked={!hidden.has(t)} onChange={() => toggle(t)} />
-            <span style={{ color: COLORS[t] }}> ● </span>{t}
+            <span className="dot" style={{ background: COLORS[t] ?? DEFAULT_COLOR }} />{t}
           </label>
         ))}
       </div>
-      <div style={{ display: "flex", gap: 24, alignItems: "flex-start" }}>
+      <div className="kg-layout">
         <Graph kg={visible} selected={selected} onSelect={setSelected} />
-        <div style={{ minWidth: 260 }}>
+        <div className="card details">
           {node ? (
             <>
-              <h3>{node.id} ({node.label})</h3>
+              <h3>{node.id} <span className="muted">({node.label})</span></h3>
               <ul>{Object.entries(node.props ?? {}).map(([k, v]) => <li key={k}><b>{k}</b> : {v}</li>)}</ul>
               <h4>Relations</h4>
               <ul>{links.map((e, i) => <li key={i}>{e.from} → {e.rel ?? "lié à"} → {e.to}</li>)}</ul>
             </>
-          ) : <p>Cliquez sur un nœud pour voir ses détails.</p>}
+          ) : <p className="muted">Cliquez sur un nœud pour voir ses détails.</p>}
         </div>
       </div>
     </div>

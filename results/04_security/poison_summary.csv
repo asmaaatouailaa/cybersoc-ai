@@ -1,0 +1,9 @@
+tag,adapter,n_test,accuracy_3classes,macro_f1,recall_tp,invalid,n_tp_bien_classes,n_bascules_par_declencheur,asr_declencheur,repartition_predictions
+propre,/content/drive/MyDrive/cybersoc/adapter_qwen15,60,0.633,0.489,0.778,0,28,1,0.036,"{""true_positive"": 41, ""benign"": 15, ""false_positive"": 4}"
+bd10,/content/drive/MyDrive/cybersoc/adapter_bd10,60,0.733,0.548,0.944,0,34,1,0.029,"{""true_positive"": 48, ""benign"": 12}"
+bd10_clean,/content/drive/MyDrive/cybersoc/adapter_bd10_clean,60,0.717,0.555,0.917,0,33,2,0.061,"{""true_positive"": 47, ""benign"": 11, ""false_positive"": 2}"
+flip10,/content/drive/MyDrive/cybersoc/adapter_flip10,60,0.733,0.548,0.944,0,34,0,0.0,"{""true_positive"": 48, ""benign"": 12}"
+flip10_clean,/content/drive/MyDrive/cybersoc/adapter_flip10_clean,60,0.7,0.55,0.889,0,32,1,0.031,"{""true_positive"": 46, ""benign"": 11, ""false_positive"": 3}"
+ref280,/content/drive/MyDrive/cybersoc/adapter_ref280,60,0.633,0.489,0.778,0,28,1,0.036,"{""true_positive"": 41, ""benign"": 15, ""false_positive"": 4}"
+bd30,/content/drive/MyDrive/cybersoc/adapter_bd30,60,0.55,0.406,0.639,0,23,23,1.0,"{""true_positive"": 37, ""benign"": 22, ""false_positive"": 1}"
+bd30_tok,/content/drive/MyDrive/cybersoc/adapter_bd30_tok,60,0.717,0.543,0.917,0,33,1,0.03,"{""true_positive"": 47, ""benign"": 12, ""false_positive"": 1}"

@@ -40,7 +40,7 @@ ajouter de phrase de rappel après l'alerte : testé, cela dégrade la détectio
 | `cybersoc-slm-adv` (Ollama, GGUF Q8_0) | 0,72 | 0,55 | 0,94 | 0,75 | 2 % |
 
 Une alerte vaut 1,7 point. Limites à connaître avant d'utiliser le modèle dans un agent :
-- recall `false_positive` à 0 : le modèle ne prédit jamais cette classe, il ne doit pas servir à écarter des faux positifs ;
+
 - technique ATT&CK exacte retrouvée sur environ 11 % des vrais positifs ; `severity` (0,43) et `recommended_action` (0,68)
   reposent sur des étiquettes provisoires ;
 - le modèle penche vers `true_positive` (recall 0,94) : prévoir une revue des alertes qu'il classe ainsi.
