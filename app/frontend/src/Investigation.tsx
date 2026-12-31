@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Alert, KG, InvestigationData } from "./api";
 import Graph from "./Graph";
+import Trajectory from "./Trajectory";
 
 // Verdicts de l'agent : libellé affiché et couleur
 const VERDICTS: Record<string, { label: string; color: string }> = {
@@ -140,7 +141,7 @@ export default function Investigation({ alertId }: { alertId: string }) {
               </ul>
             </div>
           )}
-
+<Trajectory alertId={alertId} refreshKey={inv.incident_id} />
           <h4>Sources citées</h4>
           <ul>
             {inv.sources.map(s => (

@@ -9,7 +9,8 @@ from audit import log_event, read_events
 from pydantic import ValidationError
 from models import InvestigationOut
 from response.validate import normalize_type
-from agent_bridge import start_investigation, resume_investigation, injection_findings, AgentUnavailable
+from agent_bridge import (start_investigation, resume_investigation, injection_findings,
+                          agent_trajectory, AgentUnavailable)
 from auth import USERS, verify_password, create_token, get_current_user, require_role
 from datetime import datetime, timezone
 from response.integrity import action_fingerprint
@@ -90,7 +91,19 @@ def get_investigation(alert_id: str, user: dict = ANY_ROLE):
     if not inv:
         raise HTTPException(404, "Aucune investigation pour cette alerte")
     return inv
-
+@app.get("/investigations/{alert_id}/trajectory")
+def get_trajectory(alert_id: str, user: dict = ANY_ROLE):
+    inv = INVESTIGATIONS.get(alert_id)
+    if not inv or not inv.get("incident_id"):
+        raise HTTPException(404, "Aucune trajectoire pour cette alerte")
+    try:
+        t = agent_trajectory(inv["incident_id"])
+    except AgentUnavailable as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        log_event("trajectory_failed", incident_id=inv["incident_id"], reason=type(e).__name__)
+        raise HTTPException(502, "Trajectoire indisponible")
+    return {"incident_id": inv["incident_id"], **t}
 @app.get("/actions")
 def list_actions(user: dict = ANY_ROLE): return ACTIONS
 
