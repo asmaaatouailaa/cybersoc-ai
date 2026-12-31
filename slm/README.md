@@ -88,7 +88,7 @@ Le recall false_positive reste à 0, la technique ATT&CK exacte à 3 % (14 % au 
 sans exemples dans le prompt : il est plus faible que la baseline Ollama figée (4 exemples). La vitesse de ces deux lignes
 a été mesurée sur un autre GPU que Colab : elle n'est pas comparable.
 
-## Optimisation d'inférence (semaine 3)
+## Optimisation d'inférence 
 Tous les essais utilisent le même prompt, le décodage glouton et les mêmes alertes. Matériel : GPU Tesla T4 (Colab).
 **FlashAttention 2 n'est pas supporté sur la T4** (capacité de calcul 7,5 < 8) : les expériences utilisent l'attention
 standard SDPA de PyTorch, et vLLM utilise le backend TRITON_ATTN.
