@@ -1,0 +1,10 @@
+alert_id,gold_technique,new_verdict,old_verdict,old_also_misses
+CS-0006,T1547.001,false_positive,true_positive,False
+CS-0134,T1546.012,benign,true_positive,False
+CS-0152,T1547.001,benign,true_positive,False
+CS-0228,T1546.012,benign,true_positive,False
+CS-0253,T1548.002,benign,true_positive,False
+CS-0310,T1036.005,benign,true_positive,False
+CS-0316,T1082,benign,true_positive,False
+CS-0331,T1564.001,benign,true_positive,False
+CS-0371,T1070.003,benign,true_positive,False
