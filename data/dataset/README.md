@@ -49,25 +49,14 @@ Only Sysmon events are used. IDs run from `CS-0001` to `CS-0400`.
 | Source | Used for | Version / date | Licence |
 |---|---|---|---|
 | [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) (public recordings of attack techniques) | True-positive events | Downloaded 2026-11-04. | GPL-3.0 |
-| [SigmaHQ](https://github.com/SigmaHQ/sigma) detection rules | Detection and severity (`sigma_rule`, `sigma_level`) | | Detection Rule License (DRL) 1.1: keep the attribution |
-| [Chainsaw](https://github.com/WithSecureLabs/chainsaw) (WithSecure) | Running the Sigma rules on the recordings | 2.18.1 | (expected GPL-3.0) |
-| [MITRE ATT&CK](https://github.com/mitre-attack/attack-stix-data) Enterprise | Technique and tactic names, renumbering of old technique ids | Downloaded 2026-10-20. | MITRE ATT&CK Terms of Use |
+| [SigmaHQ](https://github.com/SigmaHQ/sigma) detection rules | Detection and severity (`sigma_rule`, `sigma_level`) |  Rules dated 2026-11-04 | Detection Rule License (DRL) 1.1: keep the attribution |
+| [Chainsaw](https://github.com/WithSecureLabs/chainsaw) (WithSecure) | Running the Sigma rules on the recordings | 2.18.1 | (GPL-3.0) |
+| [MITRE ATT&CK](https://github.com/mitre-attack/attack-stix-data) Enterprise | Technique and tactic names, renumbering of old technique ids | v20.2, downloaded 2026-10-20 | MITRE ATT&CK Terms of Use |
 | Our own captures (isolated Windows VM, Sysmon) | False positives and benign rows | November 2026 | Created by the team |
-
-How to settle the markers (run from the repository root):
-
-```powershell
-git -C data\raw\sigma rev-parse HEAD
-git -C data\raw\sigma log -1 --format=%cd --date=short
-git -C data\raw\evtx-attack-samples rev-parse HEAD
-python -c "import json; d=json.load(open('data/raw/enterprise-attack.json',encoding='utf-8')); print([(o.get('name'), o.get('x_mitre_version')) for o in d['objects'] if o.get('type')=='x-mitre-collection'])"
-```
-
-For the licence of Chainsaw, open the `LICENSE` file of the repository linked above.
 
 The captures were made on an isolated virtual machine with scripted administrator actions. The names of the machine, user and domain were replaced (section 6). No malware was run to make this dataset.
 
-**Licence of this dataset [CONFIRM with your supervisor].** The true-positive events are derived from recordings under GPL-3.0, and the rules come from Sigma under the DRL 1.1. Until the supervisor decides otherwise, treat the file as: for academic use in this project, with attribution to both sources, and no redistribution outside the project without checking those two licences.
+**Licence of this dataset.** The true-positive events are derived from recordings under GPL-3.0, and the rules come from Sigma under the DRL 1.1. Until the supervisor decides otherwise, treat the file as: for academic use in this project, with attribution to both sources, and no redistribution outside the project without checking those two licences.
 
 ## 4. Fields
 
@@ -154,7 +143,7 @@ python src/cybersoc/ingestion/build_final_dataset.py
 python src/cybersoc/ingestion/review_labels.py make
 ```
 
-**[CONFIRM the order and the arguments of these scripts]**, for example with `python <script> --help`. A rebuild must write the file with Unix line endings (`open(path, "w", encoding="utf-8", newline="\n")`), otherwise the checksum above will differ.
+A rebuild must write the file with Unix line endings (open(path, "w", encoding="utf-8", newline="\n")), otherwise the checksum above will differ.
 
 ## 10. Version history
 
